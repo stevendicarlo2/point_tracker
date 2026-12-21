@@ -1,0 +1,85 @@
+package com.stevendicarlo.pointtracker.data
+
+import com.stevendicarlo.pointtracker.domain.Change
+import com.stevendicarlo.pointtracker.domain.Game
+import com.stevendicarlo.pointtracker.domain.Match
+import com.stevendicarlo.pointtracker.domain.PlayerChoice
+import com.stevendicarlo.pointtracker.domain.TrackerData
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlin.time.Clock
+
+enum class StorageProblem { LOAD_FAILED, SAVE_FAILED }
+
+/**
+ * Single source of truth for [TrackerData]. Applies domain edits, publishes the result, and saves every change.
+ * Call from the main thread.
+ */
+class TrackerRepository(
+    private val store: TrackerStore,
+    private val clock: () -> Long,
+) {
+    private val _data: MutableStateFlow<TrackerData>
+    val data: StateFlow<TrackerData>
+
+    private val _storageProblem = MutableStateFlow<StorageProblem?>(null)
+    val storageProblem: StateFlow<StorageProblem?> = _storageProblem.asStateFlow()
+
+    // After a failed load, saving stays off so the unreadable file is never overwritten.
+    private val canSave: Boolean
+
+    init {
+        val loaded = try {
+            store.load() ?: TrackerData()
+        } catch (e: TrackerStoreException) {
+            null
+        }
+        canSave = loaded != null
+        if (loaded == null) _storageProblem.value = StorageProblem.LOAD_FAILED
+        _data = MutableStateFlow(loaded ?: TrackerData())
+        data = _data.asStateFlow()
+    }
+
+    fun addGame(name: String): Game? = apply(_data.value.addGame(name))
+
+    fun startMatch(gameId: Long, choices: List<PlayerChoice>): Match? =
+        apply(_data.value.startMatch(gameId, choices, clock()))
+
+    fun updateMatch(matchId: Long, transform: (Match) -> Match) {
+        val match = _data.value.match(matchId) ?: return
+        commit(_data.value.replaceMatch(transform(match)))
+    }
+
+    private fun <T> apply(change: Change<T>?): T? {
+        if (change == null) return null
+        commit(change.data)
+        return change.result
+    }
+
+    private fun commit(data: TrackerData) {
+        if (data == _data.value) return
+        _data.value = data
+        if (!canSave) return
+        try {
+            store.save(data)
+            if (_storageProblem.value == StorageProblem.SAVE_FAILED) _storageProblem.value = null
+        } catch (e: TrackerStoreException) {
+            _storageProblem.value = StorageProblem.SAVE_FAILED
+        }
+    }
+
+    companion object {
+        /** Opens the app's repository, stored as a JSON file in [storageDirectory]. */
+        fun open(storageDirectory: String): TrackerRepository = TrackerRepository(
+            store = JsonFileTrackerStore(kotlinx.io.files.Path(storageDirectory, "point_tracker.json")),
+            clock = { Clock.System.now().toEpochMilliseconds() },
+        )
+
+        /** Opens an empty repository that is never persisted. */
+        fun inMemory(): TrackerRepository = TrackerRepository(
+            store = InMemoryTrackerStore(),
+            clock = { Clock.System.now().toEpochMilliseconds() },
+        )
+    }
+}

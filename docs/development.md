@@ -14,7 +14,10 @@
 |---|---|
 | Run shared tests | `./gradlew :shared:jvmTest` |
 | Build iOS app (simulator) | `xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build` |
+| Run iOS UI tests | `xcodebuild test -project iosApp/iosApp.xcodeproj -scheme iosApp -destination 'platform=iOS Simulator,name=<device>'` |
 | Run iOS app | Open `iosApp/iosApp.xcodeproj` in Xcode, pick a simulator or device, and Run. Set a development team under Signing & Capabilities for devices. |
+
+UI tests launch the app with `-ui-testing`, which swaps the file-backed store for an in-memory one (`TrackerRepository.inMemory()`). Each test starts with no data and never reads or writes the simulator's saved games.
 
 Xcode builds the Kotlin framework automatically on every app build. Kotlin changes are picked up on the next Xcode build; no separate step is needed.
 

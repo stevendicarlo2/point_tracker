@@ -2,7 +2,7 @@
 
 Point Tracker is a native iOS app (and, later, a native Android app) built on a shared Kotlin Multiplatform (KMP) core. There is no shared UI layer: no React Native, Flutter, or Compose Multiplatform.
 
-> Status: `shared` (domain + presentation) and `iosApp` exist. The data layer arrives with persistence; `androidApp` arrives with Android support.
+> Status: `shared` (domain, data, presentation) and `iosApp` exist. `androidApp` arrives with Android support.
 
 ## Modules
 
@@ -10,7 +10,7 @@ Point Tracker is a native iOS app (and, later, a native Android app) built on a 
 flowchart TB
   subgraph shared["shared/ (Kotlin Multiplatform)"]
     domain["domain: models and scoring rules"]
-    data["data: repositories and persistence/network adapters"]
+    data["data: repository and storage adapter"]
     presentation["presentation: screen state and user actions"]
   end
   shared -->|"Apple framework"| ios["iosApp/ (Swift, SwiftUI)"]
@@ -27,9 +27,15 @@ flowchart TB
 
 Dependencies point inward: frontends depend on `shared/presentation`, presentation depends on domain and data interfaces, and domain depends on nothing app-specific.
 
-Shared code lives under `shared/src/commonMain/kotlin/com/stevendicarlo/pointtracker/`, one package per layer (`domain`, `presentation`). Domain types are immutable; each operation returns a new value and rejects invalid input with `IllegalArgumentException`. View models validate input before calling the domain so exceptions never cross into Swift.
+Shared code lives under `shared/src/commonMain/kotlin/com/stevendicarlo/pointtracker/`, one package per layer:
 
-On iOS, `ScoreboardModel.swift` is a thin `@Observable` adapter: it mirrors the shared `StateFlow` into SwiftUI and forwards actions. It must not grow game logic.
+- **domain**: `Game`, `Player`, `Match`, and `TrackerData` (everything the app tracks). All immutable. Edits driven by user input (add a game, start a match) return `null` when rejected rather than throwing, so callers can report failure without exceptions crossing into Swift. `TrackerData` checks its own invariants (unique ids, matches reference known games and players), which also validates data loaded from disk.
+- **data**: `TrackerRepository` is the single source of truth. It applies domain edits, publishes the result as a `StateFlow<TrackerData>`, and saves every change through the `TrackerStore` interface. `JsonFileTrackerStore` is the only store: one versioned JSON file, written to a temp file and moved into place. Its private DTOs keep serialization out of the domain. Load and save failures surface as `storageProblem`; after a failed load the repository stops saving so the unreadable file is preserved.
+- **presentation**: one view model per screen (`GamesViewModel`, `MatchesViewModel`, `NewMatchViewModel`, `MatchViewModel`). Each exposes `state: Flow<…>` derived from the repository plus `currentState` for an immediate read, and action methods. View models hold no coroutine scope, so there is nothing to cancel; the collecting UI owns the subscription's lifetime. Screen logic that Android will need too (score parsing, which cell comes next) lives here, not in Swift.
+
+On iOS, each SwiftUI view creates its view model, seeds `@State` from `currentState`, and collects `state` in `.task`. After its own actions a view also re-reads `currentState`, so the change shows up in the same SwiftUI update instead of after the flow's asynchronous hop. The score grid needs this so a newly added round exists in the same update that focuses it.
+
+`ScoreField` (iOS) wraps `UITextField` instead of using a SwiftUI `TextField`. On Return, SwiftUI's `onSubmit` resigns the current field before focusing the next one, which makes the keyboard hide and reappear. `ScoreField` returns `false` from `textFieldShouldReturn` and has the next cell call `becomeFirstResponder()` directly, so UIKit transfers focus with the keyboard still up. See [features.md](features.md#score-entry) for the required behavior.
 
 ## Why this split
 
@@ -42,7 +48,7 @@ On iOS, `ScoreboardModel.swift` is a thin `@Observable` adapter: it mirrors the 
 - Gradle (Kotlin DSL, version catalog in `gradle/libs.versions.toml`) builds `shared` and, later, `androidApp`.
 - `shared` targets `iosArm64`, `iosSimulatorArm64`, and `jvm`. The JVM target exists so `commonTest` runs on the host without an iOS simulator. Intel simulators are not supported, so the Xcode project excludes `x86_64` for simulator builds.
 - `iosApp` is an Xcode project that links `shared` as a static `Shared` framework via Gradle's direct integration: the first build phase runs `iosApp/build-shared.sh`, which calls `embedAndSignAppleFrameworkForXcode`. Building iOS therefore requires a JDK.
-- Swift interop uses SKIE, which turns `StateFlow` into a Swift `AsyncSequence`. Kotlin is pinned to the newest version the latest SKIE release supports; upgrade them together. Kotlin default arguments are not visible from Swift, so pass every argument explicitly.
+- Swift interop uses SKIE, which turns `Flow`/`StateFlow` into a Swift `AsyncSequence` and Kotlin enums into Swift enums. Avoid lists of primitives (`List<Int>` becomes `[KotlinInt]`) in state exposed to Swift; wrap them in data classes or pre-format them as strings. Kotlin is pinned to the newest version the latest SKIE release supports; upgrade them together. Kotlin default arguments are not visible from Swift, so pass every argument explicitly.
 - Revisit Swift Package Manager / XCFramework distribution only if the iOS app needs to build without Gradle.
 
 See [development.md](development.md) for build, test, and run commands.

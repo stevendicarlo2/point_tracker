@@ -1,0 +1,45 @@
+package com.stevendicarlo.pointtracker.data
+
+import com.stevendicarlo.pointtracker.domain.PlayerChoice
+import com.stevendicarlo.pointtracker.domain.TrackerData
+import kotlinx.io.buffered
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
+import kotlinx.io.files.SystemTemporaryDirectory
+import kotlinx.io.writeString
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+
+class JsonFileTrackerStoreTest {
+
+    private val directory = Path(SystemTemporaryDirectory, "point_tracker_test_${Random.nextLong().toULong()}")
+    private val file = Path(directory, "data.json")
+    private val store = JsonFileTrackerStore(file)
+
+    @Test
+    fun loadReturnsNullWhenNothingSaved() {
+        assertNull(store.load())
+    }
+
+    @Test
+    fun savedDataLoadsBackUnchanged() {
+        val data = TrackerData().addGame("Hearts")!!.data
+            .startMatch(1, listOf(PlayerChoice.New("Ada"), PlayerChoice.New("Grace")), 1_000)!!.data
+            .let { it.replaceMatch(it.matches.single().withScore(0, 1, -3).withNewRound()) }
+
+        store.save(data)
+
+        assertEquals(data, JsonFileTrackerStore(file).load())
+    }
+
+    @Test
+    fun unreadableFileFailsLoudly() {
+        SystemFileSystem.createDirectories(directory)
+        SystemFileSystem.sink(file).buffered().use { it.writeString("{ not json") }
+
+        assertFailsWith<TrackerStoreException> { store.load() }
+    }
+}

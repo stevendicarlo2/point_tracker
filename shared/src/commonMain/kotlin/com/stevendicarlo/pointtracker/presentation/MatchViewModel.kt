@@ -1,0 +1,83 @@
+package com.stevendicarlo.pointtracker.presentation
+
+import com.stevendicarlo.pointtracker.data.TrackerRepository
+import com.stevendicarlo.pointtracker.domain.TrackerData
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+/** Score grid: one column per player, one row per round, totals at the bottom. */
+data class MatchState(
+    val title: String,
+    val playerNames: List<String>,
+    val rounds: List<RoundRow>,
+    val totals: List<TotalCell>,
+)
+
+/** [cells] holds the display text for each column; blank when no score is entered. */
+data class RoundRow(val number: Int, val cells: List<String>)
+
+data class TotalCell(val points: Int, val isLeader: Boolean)
+
+data class CellPosition(val round: Int, val column: Int)
+
+class MatchViewModel(private val repository: TrackerRepository, private val matchId: Long) {
+
+    val state: Flow<MatchState> = repository.data.map(::toState)
+
+    val currentState: MatchState
+        get() = toState(repository.data.value)
+
+    /** Whether [text] can appear in a score cell while typing, e.g. "", "-", "-12". */
+    fun isAcceptableInput(text: String): Boolean = PARTIAL_SCORE.matches(text)
+
+    /**
+     * Records the score typed into a cell; blank text clears it. Returns false and changes nothing when the text is
+     * not a whole number.
+     */
+    fun setScore(round: Int, column: Int, text: String): Boolean {
+        val points = if (text.isEmpty()) null else parseScore(text) ?: return false
+        repository.updateMatch(matchId) { it.withScore(round, column, points) }
+        return true
+    }
+
+    fun addRound() {
+        repository.updateMatch(matchId) { it.withNewRound() }
+    }
+
+    /** The saved score for a cell as display text: blank when unscored, otherwise normalized (e.g. "007" is "7"). */
+    fun cellText(round: Int, column: Int): String =
+        currentMatch().rounds.getOrNull(round)?.getOrNull(column)?.toString().orEmpty()
+
+    /**
+     * Returns the cell after ([round], [column]) in entry order: left to right, then the next round. Leaving the last
+     * cell adds a new round so entry can continue uninterrupted.
+     */
+    fun advance(round: Int, column: Int): CellPosition {
+        val match = currentMatch()
+        if (column + 1 < match.playerIds.size) return CellPosition(round, column + 1)
+        if (round + 1 >= match.rounds.size) addRound()
+        return CellPosition(round + 1, 0)
+    }
+
+    private fun currentMatch() = checkNotNull(repository.data.value.match(matchId)) { "No match $matchId" }
+
+    private fun toState(data: TrackerData): MatchState {
+        val match = checkNotNull(data.match(matchId)) { "No match $matchId" }
+        val leaders = match.leaderColumns
+        return MatchState(
+            title = data.game(match.gameId)?.name.orEmpty(),
+            playerNames = match.playerIds.map { data.player(it)?.name.orEmpty() },
+            rounds = match.rounds.mapIndexed { index, scores ->
+                RoundRow(number = index + 1, cells = scores.map { it?.toString().orEmpty() })
+            },
+            totals = match.totals.mapIndexed { column, points -> TotalCell(points, column in leaders) },
+        )
+    }
+
+    private companion object {
+        const val MAX_DIGITS = 6
+        val PARTIAL_SCORE = Regex("-?\\d{0,$MAX_DIGITS}")
+
+        fun parseScore(text: String): Int? = text.takeIf { PARTIAL_SCORE.matches(it) }?.toIntOrNull()
+    }
+}

@@ -1,0 +1,65 @@
+package com.stevendicarlo.pointtracker.domain
+
+/** A kind of game the user plays, such as "Hearts". */
+data class Game(val id: Long, val name: String)
+
+data class Player(val id: Long, val name: String)
+
+/**
+ * One play-through of a [Game]. Columns follow [playerIds]; each round holds one optional score per column,
+ * where `null` means the score has not been entered.
+ */
+data class Match(
+    val id: Long,
+    val gameId: Long,
+    val createdAtEpochMillis: Long,
+    val playerIds: List<Long>,
+    val rounds: List<List<Int?>>,
+) {
+    init {
+        require(playerIds.isNotEmpty()) { "A match needs at least one player" }
+        require(playerIds.toSet().size == playerIds.size) { "Players in a match must be distinct" }
+        require(rounds.all { it.size == playerIds.size }) { "Every round needs one entry per player" }
+    }
+
+    val totals: List<Int>
+        get() = playerIds.indices.map { column -> rounds.sumOf { it[column] ?: 0 } }
+
+    /** Columns of the players with the highest total, or empty when every player is tied. */
+    val leaderColumns: Set<Int>
+        get() {
+            val totals = totals
+            val top = totals.max()
+            if (totals.all { it == top }) return emptySet()
+            return totals.indices.filterTo(mutableSetOf()) { totals[it] == top }
+        }
+
+    /** Rounds with at least one entered score. */
+    val playedRoundCount: Int
+        get() = rounds.count { round -> round.any { it != null } }
+
+    fun withScore(round: Int, column: Int, points: Int?): Match {
+        require(round in rounds.indices) { "No round $round" }
+        require(column in playerIds.indices) { "No column $column" }
+        return copy(
+            rounds = rounds.mapIndexed { r, scores ->
+                if (r == round) scores.mapIndexed { c, score -> if (c == column) points else score } else scores
+            },
+        )
+    }
+
+    fun withNewRound(): Match = copy(rounds = rounds + listOf(emptyRound(playerIds.size)))
+
+    companion object {
+        fun emptyRound(playerCount: Int): List<Int?> = List(playerCount) { null }
+    }
+}
+
+/** How a player is chosen for a new match: someone who has played before, or a new name. */
+sealed interface PlayerChoice {
+    data class Existing(val playerId: Long) : PlayerChoice
+    data class New(val name: String) : PlayerChoice
+}
+
+/** Returns the trimmed name, or null when it is blank. Names are compared case-insensitively. */
+fun normalizeName(raw: String): String? = raw.trim().takeIf { it.isNotEmpty() }
