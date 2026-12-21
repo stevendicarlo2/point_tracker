@@ -1,24 +1,30 @@
 package com.stevendicarlo.pointtracker.presentation
 
 import com.stevendicarlo.pointtracker.data.TrackerRepository
+import com.stevendicarlo.pointtracker.domain.Player
 import com.stevendicarlo.pointtracker.domain.PlayerChoice
 import com.stevendicarlo.pointtracker.domain.TrackerData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
- * Score grid: one column per player, one row per round, totals at the bottom. [addablePlayers] lists previous players
- * who are not in this match, alphabetically.
+ * Score grid: one column per player, one row per round, totals at the bottom. [standings] ranks players from highest
+ * to lowest total for the scoreboard display. [addablePlayers] lists previous players who are not in this match,
+ * alphabetically.
  */
 data class MatchState(
     val title: String,
     val players: List<MatchPlayer>,
     val rounds: List<RoundRow>,
     val totals: List<TotalCell>,
+    val standings: List<Standing>,
     val addablePlayers: List<MatchPlayer>,
 )
 
-data class MatchPlayer(val id: Long, val name: String)
+data class MatchPlayer(val id: Long, val name: String, val color: PlayerColor)
+
+/** One line of the scoreboard. Tied totals share a [rank]; [isLeader] is false for everyone when all are tied. */
+data class Standing(val player: MatchPlayer, val points: Int, val rank: Int, val isLeader: Boolean)
 
 /** [cells] holds the display text for each column; blank when no score is entered. */
 data class RoundRow(val number: Int, val cells: List<String>)
@@ -86,19 +92,27 @@ class MatchViewModel(private val repository: TrackerRepository, private val matc
     private fun toState(data: TrackerData): MatchState {
         val match = checkNotNull(data.match(matchId)) { "No match $matchId" }
         val leaders = match.leaderColumns
+        val totals = match.totals
+        val players = match.playerIds.map { id -> data.player(id).toMatchPlayer(id) }
         return MatchState(
             title = data.game(match.gameId)?.name.orEmpty(),
-            players = match.playerIds.map { MatchPlayer(it, data.player(it)?.name.orEmpty()) },
+            players = players,
             rounds = match.rounds.mapIndexed { index, scores ->
                 RoundRow(number = index + 1, cells = scores.map { it?.toString().orEmpty() })
             },
-            totals = match.totals.mapIndexed { column, points -> TotalCell(points, column in leaders) },
+            totals = totals.mapIndexed { column, points -> TotalCell(points, column in leaders) },
+            standings = match.standings.map { (column, rank) ->
+                Standing(players[column], totals[column], rank, column in leaders)
+            },
             addablePlayers = data.players
                 .filter { it.id !in match.playerIds }
                 .sortedBy { it.name.lowercase() }
-                .map { MatchPlayer(it.id, it.name) },
+                .map { it.toMatchPlayer(it.id) },
         )
     }
+
+    private fun Player?.toMatchPlayer(id: Long) =
+        MatchPlayer(id, this?.name.orEmpty(), PlayerColor.forIndex(this?.colorIndex ?: 0))
 
     private companion object {
         const val MAX_DIGITS = 6

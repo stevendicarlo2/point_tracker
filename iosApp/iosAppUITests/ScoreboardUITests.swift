@@ -1,0 +1,89 @@
+import XCTest
+
+final class ScoreboardUITests: XCTestCase {
+
+    private var app: XCUIApplication!
+
+    @MainActor
+    override func setUp() async throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        app = XCUIApplication()
+        // Must match PointTrackerApp.uiTestingArgument: the app starts empty and persists nothing.
+        app.launchArguments.append("-ui-testing")
+        app.launch()
+        app.buttons["Add Game"].tap()
+        app.alerts.textFields.firstMatch.typeText("Hearts")
+        app.alerts.buttons["Add"].tap()
+        app.staticTexts["Hearts"].tap()
+    }
+
+    @MainActor
+    override func tearDown() async throws {
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    @MainActor
+    func testLandscapeShowsTotalsOnlyFromHighestToLowest() throws {
+        startMatch(with: ["Ada", "Grace", "Linus"])
+        enterScores(["3", "8", "5"])
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+
+        let grace = app.otherElements["standing-Grace"]
+        XCTAssertTrue(grace.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields.count, 0, "The display has no score entry")
+        let order = ["Grace", "Linus", "Ada"].map { app.otherElements["standing-\($0)"].frame.minY }
+        XCTAssertEqual(order, order.sorted(), "Highest total first")
+        XCTAssertEqual(grace.label, "1. Grace, 8 points, leading")
+
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(app.textFields["score-0-0"].waitForExistence(timeout: 5), "Portrait returns to the grid")
+    }
+
+    @MainActor
+    func testWideMatchesScrollSidewaysWithHeadersAboveTheirColumns() throws {
+        let names = ["Ada", "Grace", "Linus", "Margaret", "Alan", "Barbara", "Edsger"]
+        startMatch(with: names)
+
+        let lastCell = app.textFields["score-0-6"]
+        XCTAssertFalse(lastCell.isHittable, "Seven columns don't fit, so the last starts off screen")
+
+        app.textFields["score-0-0"].tap()
+        for _ in names.dropLast() {
+            app.typeText("1")
+            app.buttons["next-cell"].tap()
+        }
+        sleep(1)
+
+        XCTAssertTrue(lastCell.isHittable, "Moving focus scrolls the focused column into view")
+        let header = app.staticTexts["header-Edsger"]
+        XCTAssertTrue(header.isHittable)
+        XCTAssertEqual(header.frame.midX, lastCell.frame.midX, accuracy: 1, "Header stays above its column")
+    }
+
+    // MARK: - Helpers
+
+    @MainActor
+    private func startMatch(with names: [String]) {
+        app.buttons["New Match"].tap()
+        let nameField = app.textFields["New player"]
+        nameField.tap()
+        for name in names {
+            nameField.typeText(name + "\n")
+        }
+        app.buttons["Start"].tap()
+        XCTAssertTrue(app.textFields["score-0-0"].waitForExistence(timeout: 5))
+    }
+
+    /// Types one score per player into the first round using the keyboard bar's Next key, then dismisses the keyboard.
+    @MainActor
+    private func enterScores(_ scores: [String]) {
+        app.textFields["score-0-0"].tap()
+        for score in scores {
+            app.typeText(score)
+            app.buttons["next-cell"].tap()
+        }
+        app.buttons["Done"].tap()
+    }
+}

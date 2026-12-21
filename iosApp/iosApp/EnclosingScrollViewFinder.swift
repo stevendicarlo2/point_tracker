@@ -1,27 +1,31 @@
 import SwiftUI
 import UIKit
 
-/// Holds the UIKit scroll view behind a SwiftUI `List`. A plain class so updating it never re-renders the view.
+/// Holds the UIKit scroll view behind a SwiftUI scroll view or `List`. A plain class so updating it never re-renders the view.
 final class ScrollViewReference {
     weak var scrollView: UIScrollView?
 }
 
-/// Place in the background of a `List` row to find the `UIScrollView` hosting the list, for scrolling that SwiftUI
-/// can't express (such as keeping content still while rows are inserted above it).
+/// Place in the background of scroll view content (such as a `List` row) to find the hosting `UIScrollView`, for
+/// behaviour SwiftUI can't express: precise offsets or directional lock.
 struct EnclosingScrollViewFinder: UIViewRepresentable {
-    let reference: ScrollViewReference
+    var reference = ScrollViewReference()
+    /// Called once, when the scroll view is found.
+    var configure: (UIScrollView) -> Void = { _ in }
 
     func makeUIView(context: Context) -> FinderView {
-        FinderView(reference: reference)
+        FinderView(reference: reference, configure: configure)
     }
 
     func updateUIView(_ view: FinderView, context: Context) {}
 
     final class FinderView: UIView {
         private let reference: ScrollViewReference
+        private let configure: (UIScrollView) -> Void
 
-        init(reference: ScrollViewReference) {
+        init(reference: ScrollViewReference, configure: @escaping (UIScrollView) -> Void) {
             self.reference = reference
+            self.configure = configure
             super.init(frame: .zero)
             isUserInteractionEnabled = false
         }
@@ -33,7 +37,9 @@ struct EnclosingScrollViewFinder: UIViewRepresentable {
             guard window != nil, reference.scrollView == nil else { return }
             var view = superview
             while let current = view, !(current is UIScrollView) { view = current.superview }
-            reference.scrollView = view as? UIScrollView
+            guard let scrollView = view as? UIScrollView else { return }
+            reference.scrollView = scrollView
+            configure(scrollView)
         }
     }
 }

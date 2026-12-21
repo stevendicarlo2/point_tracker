@@ -3,7 +3,22 @@ package com.stevendicarlo.pointtracker.domain
 /** A kind of game the user plays, such as "Hearts". */
 data class Game(val id: Long, val name: String)
 
-data class Player(val id: Long, val name: String)
+/** Number of distinct player colors. A player's [Player.colorIndex] picks one; presentation maps it to a real color. */
+const val PLAYER_COLOR_COUNT = 10
+
+/** [colorIndex] is in `0 until PLAYER_COLOR_COUNT` and identifies the player's color everywhere they appear. */
+data class Player(val id: Long, val name: String, val colorIndex: Int) {
+    init {
+        require(colorIndex in 0 until PLAYER_COLOR_COUNT) { "No player color $colorIndex" }
+    }
+}
+
+/** The color used by the fewest [players], preferring the lowest index on ties, so colors spread out evenly. */
+fun leastUsedColor(players: List<Player>): Int {
+    val counts = IntArray(PLAYER_COLOR_COUNT)
+    players.forEach { counts[it.colorIndex]++ }
+    return counts.indices.minBy { counts[it] }
+}
 
 /**
  * One play-through of a [Game]. Columns follow [playerIds]; each round holds one optional score per column,
@@ -24,6 +39,17 @@ data class Match(
 
     val totals: List<Int>
         get() = playerIds.indices.map { column -> rounds.sumOf { it[column] ?: 0 } }
+
+    /**
+     * Columns ordered from highest to lowest total; tied columns keep their column order. Each is paired with its
+     * rank, where tied totals share a rank (1, 1, 3).
+     */
+    val standings: List<Pair<Int, Int>>
+        get() {
+            val totals = totals
+            val order = playerIds.indices.sortedByDescending { totals[it] }
+            return order.map { column -> column to 1 + totals.count { it > totals[column] } }
+        }
 
     /** Columns of the players with the highest total, or empty when every player is tied. */
     val leaderColumns: Set<Int>

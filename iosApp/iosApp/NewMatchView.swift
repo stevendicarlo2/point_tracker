@@ -28,7 +28,10 @@ struct NewMatchView: View {
             List {
                 Section {
                     ForEach(state.selectedPlayers, id: \.key) { player in
-                        Text(player.name)
+                        HStack {
+                            PlayerColorDot(color: player.color)
+                            Text(player.name)
+                        }
                     }
                     .onMove { source, destination in
                         // SwiftUI's destination is an index before removal; the shared model wants the final index.
@@ -62,6 +65,7 @@ struct NewMatchView: View {
                                 refresh()
                             } label: {
                                 HStack {
+                                    PlayerColorDot(color: option.color)
                                     Text(option.name)
                                         .foregroundStyle(.primary)
                                     Spacer()

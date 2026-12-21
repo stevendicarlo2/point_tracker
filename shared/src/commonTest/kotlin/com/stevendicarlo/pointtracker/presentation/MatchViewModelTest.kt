@@ -111,4 +111,19 @@ class MatchViewModelTest {
         assertFalse(viewModel.addExistingPlayer(playerId = 99))
         assertEquals(2, viewModel.currentState.players.size)
     }
+
+    @Test
+    fun standingsListPlayersFromHighestToLowestTotal() {
+        viewModel.addPlayer("Linus")
+        viewModel.setScore(0, 0, "3")
+        viewModel.setScore(0, 1, "8")
+        viewModel.setScore(0, 2, "3")
+
+        val standings = viewModel.currentState.standings
+        assertEquals(listOf("Grace", "Ada", "Linus"), standings.map { it.player.name })
+        assertEquals(listOf(8, 3, 3), standings.map { it.points })
+        assertEquals(listOf(1, 2, 2), standings.map { it.rank })
+        assertEquals(listOf(true, false, false), standings.map { it.isLeader })
+        assertEquals(PlayerColor.forIndex(1), standings[0].player.color)
+    }
 }

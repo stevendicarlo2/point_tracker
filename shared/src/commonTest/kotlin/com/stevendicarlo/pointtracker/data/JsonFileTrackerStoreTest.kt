@@ -42,4 +42,19 @@ class JsonFileTrackerStoreTest {
 
         assertFailsWith<TrackerStoreException> { store.load() }
     }
+
+    @Test
+    fun playersSavedWithoutAColorGetOneOnLoad() {
+        SystemFileSystem.createDirectories(directory)
+        SystemFileSystem.sink(file).buffered().use {
+            it.writeString(
+                """{"version":1,"games":[],"matches":[],
+                "players":[{"id":2,"name":"Grace"},{"id":1,"name":"Ada"},{"id":3,"name":"Linus","colorIndex":0}]}""",
+            )
+        }
+
+        val players = store.load()!!.players.associate { it.name to it.colorIndex }
+
+        assertEquals(mapOf("Ada" to 0, "Grace" to 1, "Linus" to 0), players)
+    }
 }

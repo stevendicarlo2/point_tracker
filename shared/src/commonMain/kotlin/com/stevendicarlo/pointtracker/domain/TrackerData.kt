@@ -83,7 +83,8 @@ data class TrackerData(
 private fun resolve(choice: PlayerChoice, players: List<Player>): Player? = when (choice) {
     is PlayerChoice.Existing -> players.find { it.id == choice.playerId }
     is PlayerChoice.New -> normalizeName(choice.name)?.let { name ->
-        players.find { it.name.equals(name, ignoreCase = true) } ?: Player(nextId(players.map { it.id }), name)
+        players.find { it.name.equals(name, ignoreCase = true) }
+            ?: Player(nextId(players.map { it.id }), name, leastUsedColor(players))
     }
 }
 

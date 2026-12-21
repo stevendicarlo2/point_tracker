@@ -20,9 +20,10 @@ data class NewMatchState(
     val canStart: Boolean,
 )
 
-data class SelectedPlayer(val key: String, val name: String)
+/** [color] is null for a typed name: it gets a color only when the match starts and the player is saved. */
+data class SelectedPlayer(val key: String, val name: String, val color: PlayerColor?)
 
-data class PlayerOption(val key: String, val name: String, val isSelected: Boolean)
+data class PlayerOption(val key: String, val name: String, val color: PlayerColor?, val isSelected: Boolean)
 
 /**
  * Sets up a new match. Selection is local until [start]; new players are only saved once the match starts,
@@ -74,23 +75,23 @@ class NewMatchViewModel(private val repository: TrackerRepository, private val g
 
     private fun toState(data: TrackerData, choices: List<PlayerChoice>, typedNames: List<String>): NewMatchState {
         val selected = choices.mapNotNull { choice ->
-            val name = when (choice) {
-                is PlayerChoice.Existing -> data.player(choice.playerId)?.name ?: return@mapNotNull null
-                is PlayerChoice.New -> choice.name
-            }
-            SelectedPlayer(choice.key, name)
+            val (name, color) = data.describe(choice) ?: return@mapNotNull null
+            SelectedPlayer(choice.key, name, color)
         }
         val selectedKeys = choices.mapTo(mutableSetOf()) { it.key }
         val options = optionChoices(data, typedNames)
             .mapNotNull { choice ->
-                val name = when (choice) {
-                    is PlayerChoice.Existing -> data.player(choice.playerId)?.name ?: return@mapNotNull null
-                    is PlayerChoice.New -> choice.name
-                }
-                PlayerOption(choice.key, name, choice.key in selectedKeys)
+                val (name, color) = data.describe(choice) ?: return@mapNotNull null
+                PlayerOption(choice.key, name, color, choice.key in selectedKeys)
             }
             .sortedBy { it.name.lowercase() }
         return NewMatchState(selected, options, canStart = selected.isNotEmpty())
+    }
+
+    /** Display name and color for a choice; typed names have no color yet. Null for an unknown player. */
+    private fun TrackerData.describe(choice: PlayerChoice): Pair<String, PlayerColor?>? = when (choice) {
+        is PlayerChoice.Existing -> player(choice.playerId)?.let { it.name to PlayerColor.forIndex(it.colorIndex) }
+        is PlayerChoice.New -> choice.name to null
     }
 }
 

@@ -39,8 +39,13 @@ struct AddPlayerSheet: View {
                 if !players.isEmpty {
                     Section("Previous Players") {
                         ForEach(players, id: \.id) { player in
-                            Button(player.name) {
+                            Button {
                                 if onAddExisting(player.id) { dismiss() }
+                            } label: {
+                                HStack {
+                                    PlayerColorDot(color: player.color)
+                                    Text(player.name)
+                                }
                             }
                             .foregroundStyle(.primary)
                         }

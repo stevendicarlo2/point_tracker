@@ -29,7 +29,7 @@ class TrackerDataTest {
         assertNull(change, "'ada' and player 1 are the same person")
 
         val match = withAda.startMatch(1, listOf(PlayerChoice.New("Grace"), PlayerChoice.New(" ada ")), 42)!!
-        assertEquals(listOf(Player(1, "Ada"), Player(2, "Grace")), match.data.players)
+        assertEquals(listOf(Player(1, "Ada", 0), Player(2, "Grace", 1)), match.data.players)
         assertEquals(listOf(2L, 1L), match.result.playerIds)
         assertEquals(listOf(listOf<Int?>(null, null)), match.result.rounds)
         assertEquals(42, match.result.createdAtEpochMillis)
@@ -61,5 +61,23 @@ class TrackerDataTest {
                 matches = listOf(Match(1, 1, 0, listOf(7), listOf(listOf(null)))),
             )
         }
+    }
+
+    @Test
+    fun newPlayersGetTheLeastUsedColor() {
+        val existing = (0 until PLAYER_COLOR_COUNT).map { Player(it + 1L, "P$it", it) } +
+            listOf(Player(20, "Again0", 0), Player(21, "Again2", 2))
+        val data = TrackerData(games = listOf(Game(1, "Hearts")), players = existing)
+
+        val match = data.startMatch(1, listOf(PlayerChoice.New("Ada"), PlayerChoice.New("Grace")), 0)!!
+
+        assertEquals(listOf(1, 3), match.data.players.takeLast(2).map { it.colorIndex })
+    }
+
+    @Test
+    fun standingsRankFromHighestTotalWithTiesSharingARank() {
+        val match = Match(1, 1, 0, listOf(1, 2, 3, 4), listOf(listOf(5, 9, 5, 1)))
+
+        assertEquals(listOf(1 to 1, 0 to 2, 2 to 2, 3 to 4), match.standings)
     }
 }
