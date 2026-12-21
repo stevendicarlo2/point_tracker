@@ -2,7 +2,7 @@
 
 Point Tracker is a native iOS app (and, later, a native Android app) built on a shared Kotlin Multiplatform (KMP) core. There is no shared UI layer: no React Native, Flutter, or Compose Multiplatform.
 
-> Status: planned. No code exists yet; this describes the intended layout and boundaries.
+> Status: `shared` (domain + presentation) and `iosApp` exist. The data layer arrives with persistence; `androidApp` arrives with Android support.
 
 ## Modules
 
@@ -27,6 +27,10 @@ flowchart TB
 
 Dependencies point inward: frontends depend on `shared/presentation`, presentation depends on domain and data interfaces, and domain depends on nothing app-specific.
 
+Shared code lives under `shared/src/commonMain/kotlin/com/stevendicarlo/pointtracker/`, one package per layer (`domain`, `presentation`). Domain types are immutable; each operation returns a new value and rejects invalid input with `IllegalArgumentException`. View models validate input before calling the domain so exceptions never cross into Swift.
+
+On iOS, `ScoreboardModel.swift` is a thin `@Observable` adapter: it mirrors the shared `StateFlow` into SwiftUI and forwards actions. It must not grow game logic.
+
 ## Why this split
 
 - Scoring rules and data handling are written and tested once and stay identical across platforms.
@@ -35,7 +39,10 @@ Dependencies point inward: frontends depend on `shared/presentation`, presentati
 
 ## Build and integration
 
-- Gradle (Kotlin DSL, version catalog) builds `shared` and `androidApp`.
-- `iosApp` is an Xcode project that links `shared` via Gradle's direct integration (`embedAndSignAppleFrameworkForXcode` build phase). Building iOS therefore requires a JDK.
-- Swift interop: Kotlin exposes APIs to Swift through Objective-C by default, which makes `Flow`, `suspend` functions, and sealed classes awkward. Plan to use SKIE (or Swift export once mature) to get native-feeling Swift APIs.
+- Gradle (Kotlin DSL, version catalog in `gradle/libs.versions.toml`) builds `shared` and, later, `androidApp`.
+- `shared` targets `iosArm64`, `iosSimulatorArm64`, and `jvm`. The JVM target exists so `commonTest` runs on the host without an iOS simulator. Intel simulators are not supported, so the Xcode project excludes `x86_64` for simulator builds.
+- `iosApp` is an Xcode project that links `shared` as a static `Shared` framework via Gradle's direct integration: the first build phase runs `iosApp/build-shared.sh`, which calls `embedAndSignAppleFrameworkForXcode`. Building iOS therefore requires a JDK.
+- Swift interop uses SKIE, which turns `StateFlow` into a Swift `AsyncSequence`. Kotlin is pinned to the newest version the latest SKIE release supports; upgrade them together. Kotlin default arguments are not visible from Swift, so pass every argument explicitly.
 - Revisit Swift Package Manager / XCFramework distribution only if the iOS app needs to build without Gradle.
+
+See [development.md](development.md) for build, test, and run commands.
