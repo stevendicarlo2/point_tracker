@@ -28,7 +28,7 @@ struct MatchView: View {
     /// Landscape shows the scoreboard display instead of the grid.
     @State private var isLandscape = false
     @State private var viewportWidth: CGFloat = 0
-    /// The grid's horizontal scroll offset, mirrored by the header row so names stay above their columns.
+    /// The grid's horizontal scroll offset, mirrored by the header and totals rows so they stay in line with their columns.
     @State private var scrollX: CGFloat = 0
 
     private let roundLabelWidth: CGFloat = 28
@@ -143,24 +143,9 @@ struct MatchView: View {
                                 }
                             }
                         }
-                        Divider()
-                        totalsRow
-                        Button("Add Round", systemImage: "plus") {
-                            // Animate the whole layout change; otherwise the new row and totals jump while the
-                            // button's own press animation makes it trail behind, overlapping the totals.
-                            withAnimation(.snappy(duration: 0.25)) {
-                                viewModel.addRound()
-                                refresh()
-                            }
-                        }
-                        // Centred on screen rather than in the (possibly wider) grid, so it stays visible.
-                        .frame(width: viewportWidth)
-                        .offset(x: scrollX)
-                        .padding(.top, spacing)
                     }
                     .padding(.vertical, spacing)
                     .frame(minWidth: viewportWidth, alignment: .leading)
-                    .background(EnclosingScrollViewFinder { $0.isDirectionalLockEnabled = true })
                 }
                 .defaultScrollAnchor(.topLeading)
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
@@ -175,6 +160,24 @@ struct MatchView: View {
                     scroll(proxy, to: focusedCell)
                 }
             }
+
+            // Pinned under the scroll view so totals and Add Round are always on screen.
+            Divider()
+            totalsRow
+                .fixedSize(horizontal: true, vertical: false)
+                .offset(x: -scrollX)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, spacing)
+                .clipped()
+            Button("Add Round", systemImage: "plus") {
+                // Animate the whole layout change; otherwise the new row jumps while the button's own press
+                // animation lags behind it.
+                withAnimation(.snappy(duration: 0.25)) {
+                    viewModel.addRound()
+                    refresh()
+                }
+            }
+            .padding(.bottom, spacing)
         }
     }
 

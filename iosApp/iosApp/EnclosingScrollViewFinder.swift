@@ -7,25 +7,21 @@ final class ScrollViewReference {
 }
 
 /// Place in the background of scroll view content (such as a `List` row) to find the hosting `UIScrollView`, for
-/// behaviour SwiftUI can't express: precise offsets or directional lock.
+/// behaviour SwiftUI can't express, such as precise offsets.
 struct EnclosingScrollViewFinder: UIViewRepresentable {
-    var reference = ScrollViewReference()
-    /// Called once, when the scroll view is found.
-    var configure: (UIScrollView) -> Void = { _ in }
+    let reference: ScrollViewReference
 
     func makeUIView(context: Context) -> FinderView {
-        FinderView(reference: reference, configure: configure)
+        FinderView(reference: reference)
     }
 
     func updateUIView(_ view: FinderView, context: Context) {}
 
     final class FinderView: UIView {
         private let reference: ScrollViewReference
-        private let configure: (UIScrollView) -> Void
 
-        init(reference: ScrollViewReference, configure: @escaping (UIScrollView) -> Void) {
+        init(reference: ScrollViewReference) {
             self.reference = reference
-            self.configure = configure
             super.init(frame: .zero)
             isUserInteractionEnabled = false
         }
@@ -37,9 +33,7 @@ struct EnclosingScrollViewFinder: UIViewRepresentable {
             guard window != nil, reference.scrollView == nil else { return }
             var view = superview
             while let current = view, !(current is UIScrollView) { view = current.superview }
-            guard let scrollView = view as? UIScrollView else { return }
-            reference.scrollView = scrollView
-            configure(scrollView)
+            reference.scrollView = view as? UIScrollView
         }
     }
 }

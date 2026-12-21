@@ -41,7 +41,7 @@ On iOS, each SwiftUI view creates its view model, seeds `@State` from `currentSt
 
 In the score grid, header, cell, and total views are keyed by player id rather than column index, so a dragged column's views move with it and animate. Score focus is still tracked by position, which is why dragging a column ends score entry first.
 
-The grid scrolls on both axes in one `ScrollView`. The header row sits outside it, so it stays put vertically, and is shifted by the scroll view's horizontal offset to stay over its columns. The header frame needs `minWidth: 0`: without it the header (as wide as all columns) widens the screen's layout.
+The grid scrolls on both axes in one `ScrollView`. The header row above it and the totals row below it sit outside it, so they stay put vertically, and are shifted by the scroll view's horizontal offset to stay in line with their columns. Their frames need `minWidth: 0`: without it a row as wide as all columns widens the screen's layout.
 
 The match screen chooses between grid and scoreboard by measuring the space its root `GeometryReader` is offered, with the safe-area insets added back so the keyboard doesn't make the screen look landscape. Measuring the content itself instead caused a loop: content still laid out for one orientation decided the next. Player colors are palette indices in the domain and RGB in `presentation/PlayerColor.kt`, so both frontends show the same colors; the standings order and ranks come from `Match.standings`.
 

@@ -33,8 +33,11 @@ final class ScoreboardUITests: XCTestCase {
         let grace = app.otherElements["standing-Grace"]
         XCTAssertTrue(grace.waitForExistence(timeout: 5))
         XCTAssertEqual(app.textFields.count, 0, "The display has no score entry")
-        let order = ["Grace", "Linus", "Ada"].map { app.otherElements["standing-\($0)"].frame.minY }
-        XCTAssertEqual(order, order.sorted(), "Highest total first")
+        let frames = ["Grace", "Linus", "Ada"].map { app.otherElements["standing-\($0)"].frame }
+        for (earlier, later) in zip(frames, frames.dropFirst()) {
+            let readsFirst = earlier.minY < later.minY - 1 || (abs(earlier.minY - later.minY) <= 1 && earlier.minX < later.minX)
+            XCTAssertTrue(readsFirst, "Tiles read left to right, top to bottom, from highest total")
+        }
         XCTAssertEqual(grace.label, "1. Grace, 8 points, leading")
 
         XCUIDevice.shared.orientation = .portrait
@@ -60,6 +63,17 @@ final class ScoreboardUITests: XCTestCase {
         let header = app.staticTexts["header-Edsger"]
         XCTAssertTrue(header.isHittable)
         XCTAssertEqual(header.frame.midX, lastCell.frame.midX, accuracy: 1, "Header stays above its column")
+    }
+
+    @MainActor
+    func testTotalsAndAddRoundStayOnScreenWhenRoundsOverflow() throws {
+        startMatch(with: ["Ada", "Grace"])
+        let addRound = app.buttons["Add Round"]
+        for _ in 0..<14 { addRound.tap() }
+
+        XCTAssertFalse(app.textFields["score-14-0"].isHittable, "Enough rounds to scroll")
+        XCTAssertTrue(addRound.isHittable)
+        XCTAssertTrue(app.staticTexts["Σ"].isHittable)
     }
 
     // MARK: - Helpers
