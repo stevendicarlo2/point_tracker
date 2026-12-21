@@ -37,9 +37,41 @@ class NewMatchViewModelTest {
 
         val state = viewModel.currentState
         assertEquals(listOf("Grace", "Ada"), state.selectedPlayers.map { it.name })
-        assertEquals(listOf(PlayerOption(1, "Ada", isSelected = true)), state.previousPlayers)
+        assertEquals(listOf("Ada" to true, "Grace" to true), state.options.map { it.name to it.isSelected })
 
-        viewModel.togglePlayer(1)
+        viewModel.togglePlayer(state.options[0].key)
         assertEquals(listOf("Grace"), viewModel.currentState.selectedPlayers.map { it.name })
+    }
+
+    @Test
+    fun typedNamesStayListedWhenUncheckedAndCanBeCheckedAgain() {
+        val viewModel = NewMatchViewModel(repository, gameId = 1)
+        viewModel.addPlayer("Grace")
+        viewModel.addPlayer("Ada")
+        val grace = viewModel.currentState.options.single { it.name == "Grace" }
+
+        viewModel.togglePlayer(grace.key)
+        assertEquals(listOf("Ada" to true, "Grace" to false), viewModel.currentState.options.map { it.name to it.isSelected })
+        assertEquals(listOf("Ada"), viewModel.currentState.selectedPlayers.map { it.name })
+
+        viewModel.togglePlayer(grace.key)
+        assertEquals(listOf("Ada", "Grace"), viewModel.currentState.selectedPlayers.map { it.name })
+        assertEquals(emptyList(), repository.data.value.players, "Typed names are still only saved on start")
+    }
+
+    @Test
+    fun movingASelectedPlayerChangesTheColumnOrder() {
+        val viewModel = NewMatchViewModel(repository, gameId = 1)
+        viewModel.addPlayer("Ada")
+        viewModel.addPlayer("Grace")
+        viewModel.addPlayer("Linus")
+
+        viewModel.movePlayer(from = 2, to = 0)
+        viewModel.movePlayer(from = 1, to = 2)
+
+        assertEquals(listOf("Linus", "Grace", "Ada"), viewModel.currentState.selectedPlayers.map { it.name })
+        val matchId = viewModel.start()!!
+        val match = repository.data.value.match(matchId)!!
+        assertEquals(listOf("Linus", "Grace", "Ada"), match.playerIds.map { repository.data.value.player(it)?.name })
     }
 }

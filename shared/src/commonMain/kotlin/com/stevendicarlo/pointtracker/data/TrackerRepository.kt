@@ -46,6 +46,9 @@ class TrackerRepository(
     fun startMatch(gameId: Long, choices: List<PlayerChoice>): Match? =
         apply(_data.value.startMatch(gameId, choices, clock()))
 
+    fun addPlayerToMatch(matchId: Long, choice: PlayerChoice): Match? =
+        apply(_data.value.addPlayerToMatch(matchId, choice))
+
     fun updateMatch(matchId: Long, transform: (Match) -> Match) {
         val match = _data.value.match(matchId) ?: return
         commit(_data.value.replaceMatch(transform(match)))

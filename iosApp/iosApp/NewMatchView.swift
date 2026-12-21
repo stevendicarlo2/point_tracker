@@ -9,6 +9,13 @@ struct NewMatchView: View {
     @FocusState private var isNameFieldFocused: Bool
     @Environment(\.dismiss) private var dismiss
 
+    @State private var listScrollView = ScrollViewReference()
+    @State private var scrollGeometry: ScrollGeometry?
+    /// Empty space above the player list that pins it to the bottom of the screen while everything fits.
+    @State private var pinningSpace: CGFloat = 0
+    /// Layout captured just before toggling a player, used to keep the player list still.
+    @State private var anchor: (geometry: ScrollGeometry, pinningSpace: CGFloat)?
+
     init(repository: TrackerRepository, gameId: Int64, onStarted: @escaping (Int64) -> Void) {
         self.onStarted = onStarted
         let viewModel = NewMatchViewModel(repository: repository, gameId: gameId)
@@ -23,8 +30,10 @@ struct NewMatchView: View {
                     ForEach(state.selectedPlayers, id: \.key) { player in
                         Text(player.name)
                     }
-                    .onDelete { offsets in
-                        offsets.map { state.selectedPlayers[$0].key }.forEach { viewModel.removePlayer(key: $0) }
+                    .onMove { source, destination in
+                        // SwiftUI's destination is an index before removal; the shared model wants the final index.
+                        guard let from = source.first else { return }
+                        viewModel.movePlayer(from: Int32(from), to: Int32(destination > from ? destination - 1 : destination))
                         refresh()
                     }
                     HStack {
@@ -37,17 +46,19 @@ struct NewMatchView: View {
                         Button("Add", action: addPlayer)
                             .disabled(newPlayerName.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
+                    .background(EnclosingScrollViewFinder(reference: listScrollView))
                 } header: {
                     Text("Players")
                 } footer: {
                     Text("Score columns follow this order.")
                 }
 
-                if !state.previousPlayers.isEmpty {
-                    Section("Previous Players") {
-                        ForEach(state.previousPlayers, id: \.id) { option in
+                if !state.options.isEmpty {
+                    Section {
+                        ForEach(state.options, id: \.key) { option in
                             Button {
-                                viewModel.togglePlayer(playerId: option.id)
+                                if let scrollGeometry { anchor = (scrollGeometry, pinningSpace) }
+                                viewModel.togglePlayer(key: option.key)
                                 refresh()
                             } label: {
                                 HStack {
@@ -60,9 +71,22 @@ struct NewMatchView: View {
                                     }
                                 }
                             }
+                            .accessibilityAddTraits(option.isSelected ? .isSelected : [])
+                        }
+                    } header: {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Color.clear.frame(height: pinningSpace)
+                            Text("All Players")
                         }
                     }
                 }
+            }
+            // Always editing, so selected players show reorder handles without an Edit button. There is no onDelete:
+            // players are removed by unchecking them in the list below.
+            .environment(\.editMode, .constant(.active))
+            .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { _, geometry in
+                layOut(geometry)
+                scrollGeometry = geometry
             }
             .navigationTitle("New Match")
             .navigationBarTitleDisplayMode(.inline)
@@ -90,6 +114,41 @@ struct NewMatchView: View {
             Task { @MainActor in newPlayerName = "" }
         }
         isNameFieldFocused = true
+    }
+
+    /// Keeps the player list still under the user's finger as selected players are added above it.
+    ///
+    /// While everything fits on screen, `pinningSpace` fills the gap above the player list so it sits at the bottom,
+    /// and a selection change grows or shrinks that space instead of moving the list. Once the content overflows, the
+    /// list is held still by scrolling by however much the content above it grew or shrank.
+    private func layOut(_ geometry: ScrollGeometry) {
+        let visibleHeight = geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
+        let naturalHeight = geometry.contentSize.height - pinningSpace
+        let space = max(0, visibleHeight - naturalHeight)
+
+        if let before = anchor, geometry.contentSize.height != before.geometry.contentSize.height {
+            anchor = nil
+            let heightBefore = before.geometry.contentSize.height
+            let heightAfter = naturalHeight + space
+            // A change the pinning space didn't absorb would move the list, so scroll by it instead.
+            if let scrollView = listScrollView.scrollView {
+                scroll(scrollView, to: before.geometry.contentOffset.y + heightAfter - heightBefore, contentHeight: heightAfter)
+            }
+        }
+        // Ignore sub-pixel differences so layout can't oscillate.
+        if abs(space - pinningSpace) > 0.1 {
+            pinningSpace = space
+        }
+    }
+
+    /// SwiftUI's scrollPosition has no effect on List, so this adjusts the underlying UIKit scroll view directly.
+    private func scroll(_ scrollView: UIScrollView, to offset: CGFloat, contentHeight: CGFloat) {
+        let top = -scrollView.adjustedContentInset.top
+        let bottom = max(top, contentHeight + scrollView.adjustedContentInset.bottom - scrollView.bounds.height)
+        let clamped = min(max(offset, top), bottom)
+        if clamped != scrollView.contentOffset.y {
+            scrollView.contentOffset.y = clamped
+        }
     }
 
     private func refresh() {

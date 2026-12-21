@@ -3,22 +3,26 @@ package com.stevendicarlo.pointtracker.presentation
 import com.stevendicarlo.pointtracker.data.TrackerRepository
 import com.stevendicarlo.pointtracker.domain.PlayerChoice
 import com.stevendicarlo.pointtracker.domain.TrackerData
+import com.stevendicarlo.pointtracker.domain.moved
 import com.stevendicarlo.pointtracker.domain.normalizeName
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 
-/** [selectedPlayers] is in column order. [previousPlayers] lists everyone who has played before. */
+/**
+ * [selectedPlayers] is in column order. [options] lists everyone who can be picked, alphabetically: previous players
+ * plus names typed during this setup. Typed names stay listed after being unchecked so they can be checked again.
+ */
 data class NewMatchState(
     val selectedPlayers: List<SelectedPlayer>,
-    val previousPlayers: List<PlayerOption>,
+    val options: List<PlayerOption>,
     val canStart: Boolean,
 )
 
 data class SelectedPlayer(val key: String, val name: String)
 
-data class PlayerOption(val id: Long, val name: String, val isSelected: Boolean)
+data class PlayerOption(val key: String, val name: String, val isSelected: Boolean)
 
 /**
  * Sets up a new match. Selection is local until [start]; new players are only saved once the match starts,
@@ -27,19 +31,27 @@ data class PlayerOption(val id: Long, val name: String, val isSelected: Boolean)
 class NewMatchViewModel(private val repository: TrackerRepository, private val gameId: Long) {
 
     private val choices = MutableStateFlow<List<PlayerChoice>>(emptyList())
+    private val typedNames = MutableStateFlow<List<String>>(emptyList())
 
-    val state: Flow<NewMatchState> = combine(repository.data, choices, ::toState)
+    val state: Flow<NewMatchState> = combine(repository.data, choices, typedNames, ::toState)
 
     val currentState: NewMatchState
-        get() = toState(repository.data.value, choices.value)
+        get() = toState(repository.data.value, choices.value, typedNames.value)
 
-    fun togglePlayer(playerId: Long) {
-        val choice = PlayerChoice.Existing(playerId)
-        choices.update { if (choice in it) it - choice else it + choice }
+    /** Selects or unselects the option with [key]; a newly selected player becomes the last column. */
+    fun togglePlayer(key: String) {
+        val choice = optionChoices(repository.data.value, typedNames.value).find { it.key == key } ?: return
+        choices.update { current ->
+            if (current.any { it.key == key }) current.filterNot { it.key == key } else current + choice
+        }
     }
 
-    fun removePlayer(key: String) {
-        choices.update { current -> current.filterNot { it.key == key } }
+    /** Moves the selected player at [from] so they end up at index [to], changing their column. */
+    fun movePlayer(from: Int, to: Int) {
+        choices.update { current ->
+            require(from in current.indices && to in current.indices) { "Cannot move $from to $to" }
+            current.moved(from, to)
+        }
     }
 
     /** Adds a player by name, reusing a previous player with the same name. Returns false when the name is blank. */
@@ -47,6 +59,9 @@ class NewMatchViewModel(private val repository: TrackerRepository, private val g
         val normalized = normalizeName(name) ?: return false
         val choice = repository.data.value.playerNamed(normalized)?.let { PlayerChoice.Existing(it.id) }
             ?: PlayerChoice.New(normalized)
+        if (choice is PlayerChoice.New) {
+            typedNames.update { names -> if (names.any { PlayerChoice.New(it).key == choice.key }) names else names + normalized }
+        }
         choices.update { current -> if (current.any { it.key == choice.key }) current else current + choice }
         return true
     }
@@ -54,7 +69,10 @@ class NewMatchViewModel(private val repository: TrackerRepository, private val g
     /** Saves the match and any new players. Returns the match id, or null when no players are selected. */
     fun start(): Long? = repository.startMatch(gameId, choices.value)?.id
 
-    private fun toState(data: TrackerData, choices: List<PlayerChoice>): NewMatchState {
+    private fun optionChoices(data: TrackerData, typedNames: List<String>): List<PlayerChoice> =
+        data.players.map { PlayerChoice.Existing(it.id) } + typedNames.map { PlayerChoice.New(it) }
+
+    private fun toState(data: TrackerData, choices: List<PlayerChoice>, typedNames: List<String>): NewMatchState {
         val selected = choices.mapNotNull { choice ->
             val name = when (choice) {
                 is PlayerChoice.Existing -> data.player(choice.playerId)?.name ?: return@mapNotNull null
@@ -62,11 +80,17 @@ class NewMatchViewModel(private val repository: TrackerRepository, private val g
             }
             SelectedPlayer(choice.key, name)
         }
-        val selectedIds = choices.filterIsInstance<PlayerChoice.Existing>().mapTo(mutableSetOf()) { it.playerId }
-        val previous = data.players
+        val selectedKeys = choices.mapTo(mutableSetOf()) { it.key }
+        val options = optionChoices(data, typedNames)
+            .mapNotNull { choice ->
+                val name = when (choice) {
+                    is PlayerChoice.Existing -> data.player(choice.playerId)?.name ?: return@mapNotNull null
+                    is PlayerChoice.New -> choice.name
+                }
+                PlayerOption(choice.key, name, choice.key in selectedKeys)
+            }
             .sortedBy { it.name.lowercase() }
-            .map { PlayerOption(it.id, it.name, it.id in selectedIds) }
-        return NewMatchState(selected, previous, canStart = selected.isNotEmpty())
+        return NewMatchState(selected, options, canStart = selected.isNotEmpty())
     }
 }
 

@@ -37,6 +37,10 @@ On iOS, each SwiftUI view creates its view model, seeds `@State` from `currentSt
 
 `ScoreField` (iOS) wraps `UITextField` instead of using a SwiftUI `TextField`. On Return, SwiftUI's `onSubmit` resigns the current field before focusing the next one, which makes the keyboard hide and reappear. `ScoreField` returns `false` from `textFieldShouldReturn` and has the next cell call `becomeFirstResponder()` directly, so UIKit transfers focus with the keyboard still up. See [features.md](features.md#score-entry) for the required behavior.
 
+`EnclosingScrollViewFinder` (iOS) finds the `UIScrollView` behind a SwiftUI `List`. The new-match sheet uses it to keep the "All Players" list still when a selection adds a row above it: SwiftUI's `scrollPosition` has no effect on `List`, so the sheet adjusts the UIKit content offset by however much the content grew. Before content overflows, the sheet instead pads the list's section header so the list is pinned to the bottom; it measures with SwiftUI's `ScrollGeometry` because the UIKit scroll view isn't found until after the first layout.
+
+In the score grid, header, cell, and total views are keyed by player id rather than column index, so a dragged column's views move with it and animate. Score focus is still tracked by position, which is why dragging a column ends score entry first.
+
 ## Why this split
 
 - Scoring rules and data handling are written and tested once and stay identical across platforms.

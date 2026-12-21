@@ -1,17 +1,24 @@
 package com.stevendicarlo.pointtracker.presentation
 
 import com.stevendicarlo.pointtracker.data.TrackerRepository
+import com.stevendicarlo.pointtracker.domain.PlayerChoice
 import com.stevendicarlo.pointtracker.domain.TrackerData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-/** Score grid: one column per player, one row per round, totals at the bottom. */
+/**
+ * Score grid: one column per player, one row per round, totals at the bottom. [addablePlayers] lists previous players
+ * who are not in this match, alphabetically.
+ */
 data class MatchState(
     val title: String,
-    val playerNames: List<String>,
+    val players: List<MatchPlayer>,
     val rounds: List<RoundRow>,
     val totals: List<TotalCell>,
+    val addablePlayers: List<MatchPlayer>,
 )
+
+data class MatchPlayer(val id: Long, val name: String)
 
 /** [cells] holds the display text for each column; blank when no score is entered. */
 data class RoundRow(val number: Int, val cells: List<String>)
@@ -44,6 +51,21 @@ class MatchViewModel(private val repository: TrackerRepository, private val matc
         repository.updateMatch(matchId) { it.withNewRound() }
     }
 
+    /** Moves the player in column [from] to column [to], taking their scores along. */
+    fun movePlayer(from: Int, to: Int) {
+        repository.updateMatch(matchId) { it.withPlayerMoved(from, to) }
+    }
+
+    /** Adds a previous player as a new last column. Returns false when they are unknown or already playing. */
+    fun addExistingPlayer(playerId: Long): Boolean =
+        repository.addPlayerToMatch(matchId, PlayerChoice.Existing(playerId)) != null
+
+    /**
+     * Adds a player by name as a new last column, reusing a previous player with the same name. Returns false when the
+     * name is blank or that player is already playing.
+     */
+    fun addPlayer(name: String): Boolean = repository.addPlayerToMatch(matchId, PlayerChoice.New(name)) != null
+
     /** The saved score for a cell as display text: blank when unscored, otherwise normalized (e.g. "007" is "7"). */
     fun cellText(round: Int, column: Int): String =
         currentMatch().rounds.getOrNull(round)?.getOrNull(column)?.toString().orEmpty()
@@ -66,11 +88,15 @@ class MatchViewModel(private val repository: TrackerRepository, private val matc
         val leaders = match.leaderColumns
         return MatchState(
             title = data.game(match.gameId)?.name.orEmpty(),
-            playerNames = match.playerIds.map { data.player(it)?.name.orEmpty() },
+            players = match.playerIds.map { MatchPlayer(it, data.player(it)?.name.orEmpty()) },
             rounds = match.rounds.mapIndexed { index, scores ->
                 RoundRow(number = index + 1, cells = scores.map { it?.toString().orEmpty() })
             },
             totals = match.totals.mapIndexed { column, points -> TotalCell(points, column in leaders) },
+            addablePlayers = data.players
+                .filter { it.id !in match.playerIds }
+                .sortedBy { it.name.lowercase() }
+                .map { MatchPlayer(it.id, it.name) },
         )
     }
 

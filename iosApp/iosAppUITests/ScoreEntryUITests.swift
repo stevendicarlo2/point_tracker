@@ -24,7 +24,7 @@ final class ScoreEntryUITests: XCTestCase {
         nameField.typeText("Grace")
         app.buttons["Add"].tap()
         XCTAssertNotEqual(nameField.value as? String, "Grace", "Tapping Add clears the name field")
-        XCTAssertTrue(app.staticTexts["Grace"].exists)
+        XCTAssertTrue(app.buttons["Reorder Grace"].exists, "Grace was added")
         app.buttons["Start"].tap()
 
         let first = app.textFields["score-0-0"]

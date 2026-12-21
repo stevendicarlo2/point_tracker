@@ -12,8 +12,15 @@ Point Tracker keeps score for in-person games. Everything is stored on the devic
 
 1. **Games** (home): every game, alphabetically, with its match count. Add a game from the toolbar.
 2. **Matches**: one game's match history, newest first, showing players, rounds played, and who is leading. Start a new match from the toolbar.
-3. **New match** (sheet): choose players from everyone who has played before, or type new names. The selection order becomes the column order. Typing a name that matches a previous player (ignoring case) selects that player instead of creating a duplicate. New players are only saved when the match starts, so cancelling leaves nothing behind.
+3. **New match** (sheet): check players in "All Players": everyone who has played before, plus names typed during this setup. Typing a name that matches a previous player (ignoring case) checks that player instead of creating a duplicate. Typed names stay in the list when unchecked so they can be checked again; they are only saved when the match starts, so cancelling leaves nothing behind. Checked players appear above in column order (a newly checked player goes last); drag a handle to reorder. Unchecking is the only way to remove a player, so there are no delete buttons.
+
+   "All Players" stays still while players are checked and unchecked. While everything fits on screen, it is pinned to the bottom and the checked list grows into the empty space above it. Once the content is taller than the screen, the sheet scrolls by however much the checked list grew or shrank.
 4. **Match**: the score grid. One column per player, one row per round, and a totals row directly under the last round with the leader highlighted. The totals scroll with the grid rather than staying fixed to the bottom of the screen. A match starts with one empty round. Nobody is highlighted when everyone is tied.
+
+## Players during a match
+
+- **Rearrange**: touch and hold a player's name, then drag sideways. The whole column, including scores and total, moves with it. Starting a drag ends score entry.
+- **Add**: "Add Player" in the toolbar picks a previous player or a new name. They get a new last column with no score in earlier rounds. Someone already in the match can't be added twice.
 
 ## Score entry
 
@@ -25,4 +32,4 @@ Point Tracker keeps score for in-person games. Everything is stored on the devic
 
 ## Not yet supported
 
-Deleting or renaming games, players, or matches; reordering players after a match starts; Android.
+Deleting or renaming games, players, or matches; removing a player from a match in progress; Android.

@@ -22,7 +22,7 @@ class MatchViewModelTest {
         assertTrue(viewModel.setScore(round = 0, column = 0, text = "-2"))
 
         val state = viewModel.currentState
-        assertEquals(listOf("Ada", "Grace"), state.playerNames)
+        assertEquals(listOf("Ada", "Grace"), state.players.map { it.name })
         assertEquals(listOf(RoundRow(1, listOf("-2", "7"))), state.rounds)
         assertEquals(listOf(TotalCell(-2, isLeader = false), TotalCell(7, isLeader = true)), state.totals)
     }
@@ -68,5 +68,47 @@ class MatchViewModelTest {
         assertTrue(viewModel.isAcceptableInput("-"))
         assertTrue(viewModel.isAcceptableInput(""))
         assertFalse(viewModel.isAcceptableInput("1a"))
+    }
+
+    @Test
+    fun movingAPlayerCarriesTheirScoresAndTotal() {
+        viewModel.addPlayer("Linus")
+        viewModel.setScore(0, 0, "1")
+        viewModel.setScore(0, 2, "3")
+        viewModel.addRound()
+        viewModel.setScore(1, 0, "10")
+
+        viewModel.movePlayer(from = 0, to = 2)
+
+        val state = viewModel.currentState
+        assertEquals(listOf("Grace", "Linus", "Ada"), state.players.map { it.name })
+        assertEquals(listOf(listOf("", "3", "1"), listOf("", "", "10")), state.rounds.map { it.cells })
+        assertEquals(listOf(0, 3, 11), state.totals.map { it.points })
+    }
+
+    @Test
+    fun addingAPlayerMidMatchAppendsABlankColumn() {
+        repository.addGame("Spades")
+        repository.startMatch(2, listOf(PlayerChoice.New("Linus")))
+        viewModel.setScore(0, 0, "4")
+        viewModel.addRound()
+        assertEquals(listOf("Linus"), viewModel.currentState.addablePlayers.map { it.name })
+
+        assertTrue(viewModel.addExistingPlayer(playerId = 3))
+        assertTrue(viewModel.addPlayer(" Margaret "))
+
+        val state = viewModel.currentState
+        assertEquals(listOf("Ada", "Grace", "Linus", "Margaret"), state.players.map { it.name })
+        assertEquals(listOf(listOf("4", "", "", ""), listOf("", "", "", "")), state.rounds.map { it.cells })
+        assertEquals(emptyList(), state.addablePlayers)
+    }
+
+    @Test
+    fun addingSomeoneAlreadyPlayingOrABlankNameIsRejected() {
+        assertFalse(viewModel.addPlayer("ada"))
+        assertFalse(viewModel.addPlayer("  "))
+        assertFalse(viewModel.addExistingPlayer(playerId = 1))
+        assertFalse(viewModel.addExistingPlayer(playerId = 99))
+        assertEquals(2, viewModel.currentState.players.size)
     }
 }

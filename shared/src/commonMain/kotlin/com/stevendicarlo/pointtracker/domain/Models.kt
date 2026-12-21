@@ -50,10 +50,27 @@ data class Match(
 
     fun withNewRound(): Match = copy(rounds = rounds + listOf(emptyRound(playerIds.size)))
 
+    /** Moves the column at [from] so it ends up at index [to]; its scores move with it. */
+    fun withPlayerMoved(from: Int, to: Int): Match {
+        require(from in playerIds.indices) { "No column $from" }
+        require(to in playerIds.indices) { "No column $to" }
+        if (from == to) return this
+        return copy(playerIds = playerIds.moved(from, to), rounds = rounds.map { it.moved(from, to) })
+    }
+
+    /** Adds a column for [playerId] at the end, with no score in any existing round. */
+    fun withPlayerAdded(playerId: Long): Match {
+        require(playerId !in playerIds) { "Player $playerId is already in the match" }
+        return copy(playerIds = playerIds + playerId, rounds = rounds.map { it + null })
+    }
+
     companion object {
         fun emptyRound(playerCount: Int): List<Int?> = List(playerCount) { null }
     }
 }
+
+/** Returns a copy with the element at [from] moved to index [to]. */
+fun <T> List<T>.moved(from: Int, to: Int): List<T> = toMutableList().apply { add(to, removeAt(from)) }
 
 /** How a player is chosen for a new match: someone who has played before, or a new name. */
 sealed interface PlayerChoice {

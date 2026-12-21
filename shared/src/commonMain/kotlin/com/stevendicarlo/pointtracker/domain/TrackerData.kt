@@ -44,14 +44,9 @@ data class TrackerData(
         if (game(gameId) == null || choices.isEmpty()) return null
         var allPlayers = players
         val columns = choices.map { choice ->
-            when (choice) {
-                is PlayerChoice.Existing -> allPlayers.find { it.id == choice.playerId } ?: return null
-                is PlayerChoice.New -> {
-                    val name = normalizeName(choice.name) ?: return null
-                    allPlayers.find { it.name.equals(name, ignoreCase = true) }
-                        ?: Player(nextId(allPlayers.map { it.id }), name).also { allPlayers = allPlayers + it }
-                }
-            }.id
+            val player = resolve(choice, allPlayers) ?: return null
+            if (player !in allPlayers) allPlayers = allPlayers + player
+            player.id
         }
         if (columns.toSet().size != columns.size) return null
         val match = Match(
@@ -64,9 +59,31 @@ data class TrackerData(
         return Change(copy(players = allPlayers, matches = matches + match), match)
     }
 
+    /**
+     * Adds a player as a new last column of a match, with no scores in existing rounds. [PlayerChoice.New] names that
+     * match an existing player reuse that player. Returns null for an unknown match, an unknown or blank player, or a
+     * player already in the match.
+     */
+    fun addPlayerToMatch(matchId: Long, choice: PlayerChoice): Change<Match>? {
+        val match = match(matchId) ?: return null
+        val player = resolve(choice, players) ?: return null
+        if (player.id in match.playerIds) return null
+        val updated = match.withPlayerAdded(player.id)
+        val allPlayers = if (player in players) players else players + player
+        return Change(copy(players = allPlayers).replaceMatch(updated), updated)
+    }
+
     fun replaceMatch(match: Match): TrackerData {
         require(matches.any { it.id == match.id }) { "No match ${match.id}" }
         return copy(matches = matches.map { if (it.id == match.id) match else it })
+    }
+}
+
+/** The existing player for [choice], or a new (unsaved) player for an unknown name. Null when invalid. */
+private fun resolve(choice: PlayerChoice, players: List<Player>): Player? = when (choice) {
+    is PlayerChoice.Existing -> players.find { it.id == choice.playerId }
+    is PlayerChoice.New -> normalizeName(choice.name)?.let { name ->
+        players.find { it.name.equals(name, ignoreCase = true) } ?: Player(nextId(players.map { it.id }), name)
     }
 }
 

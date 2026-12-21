@@ -1,0 +1,141 @@
+import XCTest
+
+final class PlayerArrangementUITests: XCTestCase {
+
+    private var app: XCUIApplication!
+
+    @MainActor
+    override func setUp() async throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        // Must match PointTrackerApp.uiTestingArgument: the app starts empty and persists nothing.
+        app.launchArguments.append("-ui-testing")
+        app.launch()
+        app.buttons["Add Game"].tap()
+        app.alerts.textFields.firstMatch.typeText("Hearts")
+        app.alerts.buttons["Add"].tap()
+        app.staticTexts["Hearts"].tap()
+    }
+
+    @MainActor
+    func testSelectingPreviousPlayersKeepsThatListStill() throws {
+        let names = (1...20).map { String(format: "Player %02d", $0) }
+        startMatch(typing: names)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        app.buttons["New Match"].tap()
+        let target = app.buttons["Player 05"]
+        XCTAssertTrue(target.waitForExistence(timeout: 5))
+        let originalY = target.frame.minY
+
+        for name in ["Player 05", "Player 06", "Player 07", "Player 08"] {
+            app.buttons[name].tap()
+        }
+        sleep(1)
+        XCTAssertEqual(target.frame.minY, originalY, accuracy: 1, "Selecting players must not move the list")
+
+        app.buttons["Player 06"].tap()
+        sleep(1)
+        XCTAssertEqual(target.frame.minY, originalY, accuracy: 1, "Deselecting players must not move the list")
+    }
+
+    @MainActor
+    func testWhenEverythingFitsThePlayerListIsPinnedToTheBottomAndStaysStill() throws {
+        startMatch(typing: ["Ada", "Grace", "Linus"])
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        app.buttons["New Match"].tap()
+        let last = app.buttons["Linus"]
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        sleep(1)
+        let originalY = last.frame.minY
+        XCTAssertGreaterThan(last.frame.maxY, app.windows.firstMatch.frame.height - 120, "List sits at the bottom")
+
+        for name in ["Ada", "Grace", "Linus", "Grace"] {
+            app.buttons[name].tap()
+            sleep(1)
+            XCTAssertEqual(last.frame.minY, originalY, accuracy: 1, "Toggling \(name) must not move the list")
+        }
+    }
+
+    @MainActor
+    func testSelectedPlayersCanBeReorderedBeforeStarting() throws {
+        app.buttons["New Match"].tap()
+        addPlayers(["Ada", "Grace", "Linus"])
+
+        let handle = app.buttons["Reorder Linus"]
+        XCTAssertTrue(handle.exists, "Selected players show reorder handles")
+        handle.press(forDuration: 0.5, thenDragTo: app.buttons["Reorder Ada"])
+        app.buttons["Start"].tap()
+
+        XCTAssertTrue(app.textFields["score-0-0"].waitForExistence(timeout: 5))
+        XCTAssertEqual(headerOrder(), ["Linus", "Ada", "Grace"])
+    }
+
+    @MainActor
+    func testDraggingAHeaderMovesTheWholeColumn() throws {
+        app.buttons["New Match"].tap()
+        addPlayers(["Ada", "Grace", "Linus"])
+        app.buttons["Start"].tap()
+        enterRound(["1", "2", "3"])
+
+        app.staticTexts["header-Ada"].press(forDuration: 0.6, thenDragTo: app.staticTexts["header-Linus"])
+
+        XCTAssertEqual(headerOrder(), ["Grace", "Linus", "Ada"])
+        XCTAssertEqual(app.textFields["score-0-0"].value as? String, "2")
+        XCTAssertEqual(app.textFields["score-0-2"].value as? String, "1")
+    }
+
+    @MainActor
+    func testAddingAPlayerMidMatchAddsABlankColumn() throws {
+        startMatch(typing: ["Ada", "Grace"])
+        enterRound(["4", "5"])
+
+        app.buttons["Add Player"].tap()
+        let nameField = app.textFields["New player"]
+        nameField.tap()
+        nameField.typeText("Margaret\n")
+
+        XCTAssertTrue(app.staticTexts["header-Margaret"].waitForExistence(timeout: 5))
+        XCTAssertEqual(headerOrder(), ["Ada", "Grace", "Margaret"])
+        XCTAssertEqual(app.textFields["score-0-2"].value as? String, "")
+        XCTAssertEqual(app.textFields["score-0-0"].value as? String, "4")
+    }
+
+    // MARK: - Helpers
+
+    @MainActor
+    private func startMatch(typing names: [String]) {
+        app.buttons["New Match"].tap()
+        addPlayers(names)
+        app.buttons["Start"].tap()
+        XCTAssertTrue(app.textFields["score-0-0"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func addPlayers(_ names: [String]) {
+        let nameField = app.textFields["New player"]
+        nameField.tap()
+        for name in names {
+            nameField.typeText(name + "\n")
+        }
+    }
+
+    /// Types one score per player into the first round using the keyboard bar's Next key, then dismisses the keyboard.
+    @MainActor
+    private func enterRound(_ scores: [String]) {
+        app.textFields["score-0-0"].tap()
+        for score in scores {
+            app.typeText(score)
+            app.buttons["next-cell"].tap()
+        }
+        app.buttons["Done"].tap()
+    }
+
+    @MainActor
+    private func headerOrder() -> [String] {
+        app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH 'header-'")).allElementsBoundByIndex
+            .sorted { $0.frame.minX < $1.frame.minX }
+            .map { String($0.identifier.dropFirst("header-".count)) }
+    }
+}
