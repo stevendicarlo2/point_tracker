@@ -33,6 +33,9 @@ struct MatchView: View {
     @State private var isAddingPlayer = false
     /// Landscape shows the scoreboard display instead of the grid.
     @State private var isLandscape = false
+    /// Rounds the scoreboard counts; nil for every round. Kept while turning between grid and scoreboard, and reset
+    /// when an entered score changes.
+    @State private var scoreboardRounds: Int?
     @State private var viewportFrame: CGRect = .zero
     @State private var gridScrollView = ScrollViewReference()
     @State private var autoScroll: Task<Void, Never>?
@@ -59,7 +62,13 @@ struct MatchView: View {
         GeometryReader { proxy in
             Group {
                 if isLandscape {
-                    ScoreboardDisplay(standings: state.standings)
+                    ScoreboardDisplay(
+                        standings: state.standings,
+                        roundCount: state.rounds.count,
+                        throughRound: $scoreboardRounds
+                    ) {
+                        viewModel.standingsThrough(roundCount: Int32($0))
+                    }
                 } else {
                     grid
                 }
@@ -74,6 +83,7 @@ struct MatchView: View {
             // A scoreboard on the table shouldn't let the screen lock.
             UIApplication.shared.isIdleTimerDisabled = landscape
         }
+        .onChange(of: state.enteredScoresKey) { scoreboardRounds = nil }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             autoScroll?.cancel()
@@ -85,11 +95,6 @@ struct MatchView: View {
         .navigationTitle(state.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if focusedCell != nil {
-                ToolbarItem {
-                    Button("Done") { focusedCell = nil }
-                }
-            }
             ToolbarItem {
                 Button("Add Player", systemImage: "person.badge.plus") {
                     focusedCell = nil
@@ -179,7 +184,8 @@ struct MatchView: View {
                 }
             }
 
-            // Pinned under the scroll view so totals and Add Round are always on screen.
+            // Pinned under the scroll view so totals and Add Round are always on screen. While entering scores,
+            // Add Round is on the keyboard bar instead.
             Divider()
             totalsRow
                 .fixedSize(horizontal: true, vertical: false)
@@ -187,15 +193,19 @@ struct MatchView: View {
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, spacing)
                 .clipped()
-            Button("Add Round", systemImage: "plus") {
-                // Animate the whole layout change; otherwise the new row jumps while the button's own press
-                // animation lags behind it.
-                withAnimation(.snappy(duration: 0.25)) {
-                    viewModel.addRound()
-                    refresh()
-                }
+            if focusedCell == nil {
+                Button("Add Round", systemImage: "plus", action: addRound)
+                    .padding(.bottom, spacing)
             }
-            .padding(.bottom, spacing)
+        }
+    }
+
+    private func addRound() {
+        // Animate the whole layout change; otherwise the new row jumps while the button's own press animation lags
+        // behind it.
+        withAnimation(.snappy(duration: 0.25)) {
+            viewModel.addRound()
+            refresh()
         }
     }
 
@@ -347,6 +357,7 @@ struct MatchView: View {
         ScoreField(
             cell: cell,
             text: text,
+            tint: UIColor(player.color.swiftUIColor),
             focusedCell: $focusedCell,
             isAcceptable: { viewModel.isAcceptableInput(text: $0) },
             savedText: { viewModel.cellText(round: Int32(cell.round), column: Int32(cell.column)) },
@@ -354,6 +365,7 @@ struct MatchView: View {
                 _ = viewModel.setScore(round: Int32(cell.round), column: Int32(cell.column), text: newText)
                 refresh()
             },
+            onAddRound: addRound,
             onReturn: {
                 let next = viewModel.advance(round: Int32(cell.round), column: Int32(cell.column))
                 refresh()

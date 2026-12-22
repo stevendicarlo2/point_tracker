@@ -31,17 +31,33 @@ data class TrackerData(
     /** How many matches, across all games, each player has been in. Players with none are absent. */
     fun matchCounts(): Map<Long, Int> = matches.flatMap { it.playerIds }.groupingBy { it }.eachCount()
 
-    /** Players who have been in the most matches first, then alphabetically. */
+    /** Players who have been in the most matches first, then alphabetically. Includes deleted players. */
     fun playersByMatchesPlayed(): List<Player> {
         val counts = matchCounts()
         return players.sortedWith(compareByDescending<Player> { counts[it.id] ?: 0 }.thenBy { it.name.lowercase() })
     }
 
     /** Sets a player's own color as 0xRRGGBB, or clears it with null. Returns null for an unknown player. */
-    fun setPlayerColor(playerId: Long, customColor: Int?): TrackerData? {
-        val player = player(playerId) ?: return null
-        val updated = player.copy(customColor = customColor)
-        return copy(players = players.map { if (it.id == playerId) updated else it })
+    fun setPlayerColor(playerId: Long, customColor: Int?): TrackerData? =
+        updatePlayer(playerId) { it.copy(customColor = customColor) }
+
+    /**
+     * Renames a player; their matches follow by id. Returns null for an unknown player, a blank name, or a name
+     * another player (deleted or not) already uses, ignoring case.
+     */
+    fun renamePlayer(playerId: Long, name: String): TrackerData? {
+        val normalized = normalizeName(name) ?: return null
+        if (players.any { it.id != playerId && it.name.equals(normalized, ignoreCase = true) }) return null
+        return updatePlayer(playerId) { it.copy(name = normalized) }
+    }
+
+    /** Hides a player from player pickers, or ([deleted] false) restores them. History is untouched. */
+    fun setPlayerDeleted(playerId: Long, deleted: Boolean): TrackerData? =
+        updatePlayer(playerId) { it.copy(isDeleted = deleted) }
+
+    private fun updatePlayer(playerId: Long, transform: (Player) -> Player): TrackerData? {
+        if (player(playerId) == null) return null
+        return copy(players = players.map { if (it.id == playerId) transform(it) else it })
     }
 
     /** Adds a game. Returns null when the name is blank or already used. */
@@ -61,7 +77,7 @@ data class TrackerData(
         var allPlayers = players
         val columns = choices.map { choice ->
             val player = resolve(choice, allPlayers) ?: return null
-            if (player !in allPlayers) allPlayers = allPlayers + player
+            allPlayers = allPlayers.withActive(player)
             player.id
         }
         if (columns.toSet().size != columns.size) return null
@@ -85,8 +101,7 @@ data class TrackerData(
         val player = resolve(choice, players) ?: return null
         if (player.id in match.playerIds) return null
         val updated = match.withPlayerAdded(player.id)
-        val allPlayers = if (player in players) players else players + player
-        return Change(copy(players = allPlayers).replaceMatch(updated), updated)
+        return Change(copy(players = players.withActive(player)).replaceMatch(updated), updated)
     }
 
     fun replaceMatch(match: Match): TrackerData {
@@ -103,5 +118,9 @@ private fun resolve(choice: PlayerChoice, players: List<Player>): Player? = when
             ?: Player(nextId(players.map { it.id }), name, leastUsedColor(players))
     }
 }
+
+/** Adds [player] if new; either way they end up not deleted, since they are playing again. */
+private fun List<Player>.withActive(player: Player): List<Player> =
+    if (any { it.id == player.id }) map { if (it.id == player.id) it.copy(isDeleted = false) else it } else this + player
 
 private fun nextId(ids: List<Long>): Long = (ids.maxOrNull() ?: 0L) + 1

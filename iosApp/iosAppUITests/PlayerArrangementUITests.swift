@@ -129,7 +129,7 @@ final class PlayerArrangementUITests: XCTestCase {
             app.typeText(score)
             app.buttons["next-cell"].tap()
         }
-        app.buttons["Done"].tap()
+        app.buttons["done-entry"].tap()
     }
 
     @MainActor

@@ -5,6 +5,7 @@ import com.stevendicarlo.pointtracker.data.TrackerRepository
 import com.stevendicarlo.pointtracker.domain.PlayerChoice
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -122,8 +123,23 @@ class MatchViewModelTest {
         val standings = viewModel.currentState.standings
         assertEquals(listOf("Grace", "Ada", "Linus"), standings.map { it.player.name })
         assertEquals(listOf(8, 3, 3), standings.map { it.points })
-        assertEquals(listOf(1, 2, 2), standings.map { it.rank })
+        assertEquals(listOf(1, 1, 1), standings.map { it.latestRound })
         assertEquals(listOf(true, false, false), standings.map { it.isLeader })
         assertEquals(PlayerColor.forIndex(1), standings[0].player.color)
+    }
+
+    @Test
+    fun enteredScoresKeyChangesOnlyWhenAnEnteredScoreChanges() {
+        viewModel.setScore(0, 0, "3")
+        val key = viewModel.currentState.enteredScoresKey
+
+        viewModel.movePlayer(from = 0, to = 1)
+        viewModel.addRound()
+        viewModel.addPlayer("Linus")
+        viewModel.setScore(0, 1, "3")
+        assertEquals(key, viewModel.currentState.enteredScoresKey, "Same scores, rearranged or padded")
+
+        viewModel.setScore(0, 0, "0")
+        assertNotEquals(key, viewModel.currentState.enteredScoresKey, "An explicit 0 is an entered score")
     }
 }

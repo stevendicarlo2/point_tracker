@@ -53,6 +53,14 @@ final class ScoreEntryUITests: XCTestCase {
         XCTAssertEqual(app.textFields["score-0-1"].value as? String, "-3")
         XCTAssertEqual(app.textFields["score-1-0"].value as? String, "7", "Leaving a cell shows the normalized score")
         XCTAssertTrue(app.staticTexts["12"].exists, "Ada's total")
+
+        app.buttons["add-round-entry"].tap()
+        XCTAssertTrue(app.textFields["score-2-0"].waitForExistence(timeout: 5), "The keyboard bar adds a round")
+        assertFocused(app.textFields["score-1-1"])
+
+        app.buttons["done-entry"].tap()
+        XCTAssertTrue(app.buttons["Add Round"].waitForExistence(timeout: 5), "Add Round returns under the totals")
+        XCTAssertFalse(app.keyboards.element.exists)
     }
 
     @MainActor

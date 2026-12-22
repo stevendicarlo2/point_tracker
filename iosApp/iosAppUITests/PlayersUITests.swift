@@ -34,6 +34,35 @@ final class PlayersUITests: XCTestCase {
     }
 
     @MainActor
+    func testRenamingKeepsHistoryAndDeletedPlayersCanBeRestored() throws {
+        startMatch(with: ["Grace", "Linus"])
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.tabBars.buttons["Players"].tap()
+
+        app.buttons["rename-Grace"].tap()
+        let nameField = app.alerts.textFields.firstMatch
+        nameField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 10) + "Grace H")
+        app.alerts.buttons["Save"].tap()
+        XCTAssertTrue(app.buttons["rename-Grace H"].waitForExistence(timeout: 5))
+
+        app.buttons["rename-Linus"].swipeLeft()
+        app.buttons["Delete"].tap()
+        XCTAssertFalse(app.buttons["rename-Linus"].exists)
+        app.buttons["Deleted Players (1)"].tap()
+        XCTAssertTrue(app.buttons["restore-Linus"].waitForExistence(timeout: 5))
+
+        app.tabBars.buttons["Games"].tap()
+        app.buttons["New Match"].tap()
+        XCTAssertTrue(app.buttons["Grace H"].waitForExistence(timeout: 5), "Renamed player is offered under the new name")
+        XCTAssertFalse(app.buttons["Linus"].exists, "Deleted player isn't offered")
+        app.buttons["Cancel"].tap()
+
+        app.tabBars.buttons["Players"].tap()
+        app.buttons["restore-Linus"].tap()
+        XCTAssertTrue(app.buttons["rename-Linus"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     private func startMatch(with names: [String]) {
         app.buttons["New Match"].tap()
         let nameField = app.textFields["New player"]

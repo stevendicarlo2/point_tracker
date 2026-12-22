@@ -5,8 +5,11 @@ import com.stevendicarlo.pointtracker.domain.TrackerData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-/** Everyone who has played, those in the most matches first, then alphabetically. */
-data class PlayersState(val players: List<PlayerSummary>)
+/**
+ * [players] are everyone who can be picked for a match; [deletedPlayers] are hidden from picking but keep their
+ * history. Both list those in the most matches first, then alphabetically.
+ */
+data class PlayersState(val players: List<PlayerSummary>, val deletedPlayers: List<PlayerSummary>)
 
 /** [hasCustomColor] is true when the player picked [color] themselves rather than keeping their assigned one. */
 data class PlayerSummary(
@@ -17,7 +20,7 @@ data class PlayerSummary(
     val matchCount: Int,
 )
 
-/** Players screen: every player and their color. */
+/** Players screen: every player, their name, and their color. */
 class PlayersViewModel(private val repository: TrackerRepository) {
 
     val state: Flow<PlayersState> = repository.data.map(::toState)
@@ -35,12 +38,28 @@ class PlayersViewModel(private val repository: TrackerRepository) {
         repository.setPlayerColor(playerId, null)
     }
 
+    /** Renames a player everywhere, including past matches. Returns false for a blank name or one already in use. */
+    fun rename(playerId: Long, name: String): Boolean = repository.renamePlayer(playerId, name)
+
+    /** Stops offering a player when picking players. Their past matches are unchanged. */
+    fun delete(playerId: Long) {
+        repository.setPlayerDeleted(playerId, deleted = true)
+    }
+
+    fun restore(playerId: Long) {
+        repository.setPlayerDeleted(playerId, deleted = false)
+    }
+
     private fun toState(data: TrackerData): PlayersState {
         val counts = data.matchCounts()
+        val summaries = data.playersByMatchesPlayed().map { player ->
+            player.isDeleted to PlayerSummary(
+                player.id, player.name, player.displayColor, player.customColor != null, counts[player.id] ?: 0,
+            )
+        }
         return PlayersState(
-            players = data.playersByMatchesPlayed().map { player ->
-                PlayerSummary(player.id, player.name, player.displayColor, player.customColor != null, counts[player.id] ?: 0)
-            },
+            players = summaries.filterNot { it.first }.map { it.second },
+            deletedPlayers = summaries.filter { it.first }.map { it.second },
         )
     }
 }

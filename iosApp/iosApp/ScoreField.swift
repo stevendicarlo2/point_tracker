@@ -7,16 +7,20 @@ import UIKit
 /// reappear. Here, Next keeps the current field as first responder (`textFieldShouldReturn` returns false) and the next
 /// cell calls `becomeFirstResponder()` directly, so UIKit hands focus over without dismissing the keyboard.
 ///
-/// The number pad has no minus or Return key, so every cell shares one `ScoreKeyboardBar` accessory providing them.
+/// The number pad has no minus or Return key, so every cell shares one `ScoreKeyboardBar` accessory providing them,
+/// plus Add Round and Done.
 /// Sharing a single instance keeps UIKit from swapping (and re-animating) the accessory when focus moves.
 struct ScoreField: UIViewRepresentable {
     let cell: CellID
     let text: String
+    /// Cursor color: the player's color.
+    let tint: UIColor
     @Binding var focusedCell: CellID?
     let isAcceptable: (String) -> Bool
     /// The cell's saved score text, read when the cell loses focus so it shows the normalized value ("007" → "7").
     let savedText: () -> String
     let onChange: (String) -> Void
+    let onAddRound: () -> Void
     let onReturn: () -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -45,6 +49,7 @@ struct ScoreField: UIViewRepresentable {
 
     func updateUIView(_ field: ScoreTextField, context: Context) {
         context.coordinator.parent = self
+        field.tintColor = tint
         field.accessibilityIdentifier = "score-\(cell.round)-\(cell.column)"
         // Never overwrite what the user is typing; the model catches up as each keystroke is committed.
         if !field.isFirstResponder && field.text != text {
@@ -94,6 +99,11 @@ struct ScoreField: UIViewRepresentable {
             return false
         }
 
+        /// Clears focus; the field resigns once SwiftUI applies it, and the keyboard goes away.
+        func endEntry() {
+            parent.focusedCell = nil
+        }
+
         func textFieldDidEndEditing(_ textField: UITextField) {
             // Show the saved score: this normalizes input like "007" and drops unfinished input like a lone "-".
             textField.text = parent.savedText()
@@ -119,28 +129,78 @@ final class ScoreTextField: UITextField {
     }
 }
 
-/// Keyboard accessory for score cells: a sign toggle and a Next key, which the number pad lacks.
-final class ScoreKeyboardBar: UIToolbar {
+/// Keyboard accessory for score cells: a sign toggle and Next, which the number pad lacks, plus Add Round and Done.
+/// A plain view with compact buttons rather than a `UIToolbar`, whose large bar buttons crowd the keyboard.
+final class ScoreKeyboardBar: UIView {
     static let shared = ScoreKeyboardBar()
 
     weak var activeField: UITextField?
 
+    private static let height: CGFloat = 46
+
     private init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
-        let sign = UIBarButtonItem(title: "−", style: .plain, target: self, action: #selector(toggleSign))
+        super.init(frame: CGRect(x: 0, y: 0, width: 320, height: Self.height))
+        autoresizingMask = .flexibleWidth
+        let sign = Self.button(title: "−", prominent: false, action: UIAction { [weak self] _ in self?.toggleSign() })
         sign.accessibilityLabel = "Toggle negative"
         sign.accessibilityIdentifier = "toggle-sign"
-        let next = UIBarButtonItem(title: "Next", style: .done, target: self, action: #selector(moveToNextCell))
+        let addRound = Self.button(title: "Add Round", prominent: false, action: UIAction { [weak self] _ in self?.addRound() })
+        addRound.accessibilityIdentifier = "add-round-entry"
+        let done = Self.button(title: "Done", prominent: false, action: UIAction { [weak self] _ in self?.finish() })
+        done.accessibilityIdentifier = "done-entry"
+        let next = Self.button(title: "Next", prominent: true, action: UIAction { [weak self] _ in self?.moveToNextCell() })
         next.accessibilityIdentifier = "next-cell"
-        items = [sign, .flexibleSpace(), next]
-        sizeToFit()
+        let stack = UIStackView(arrangedSubviews: [sign, addRound, UIView(), done, next])
+        stack.spacing = 8
+        stack.alignment = .center
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: layoutMarginsGuide.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: layoutMarginsGuide.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
+        ])
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not supported")
     }
 
-    @objc private func toggleSign() {
+    override var intrinsicContentSize: CGSize {
+        CGSize(width: UIView.noIntrinsicMetric, height: Self.height)
+    }
+
+    private static func button(title: String, prominent: Bool, action: UIAction) -> UIButton {
+        var config: UIButton.Configuration
+        if #available(iOS 26.0, *) {
+            config = prominent ? .prominentGlass() : .glass()
+        } else {
+            config = prominent ? .borderedProminent() : .bordered()
+        }
+        config.title = title
+        config.cornerStyle = .capsule
+        config.buttonSize = .medium
+        config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14)
+        config.titleLineBreakMode = .byClipping
+        let button = UIButton(configuration: config, primaryAction: action)
+        button.setContentHuggingPriority(.required, for: .horizontal)
+        button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        return button
+    }
+
+    /// Adds an empty round; focus stays in the current cell.
+    private func addRound() {
+        (activeField?.delegate as? ScoreField.Coordinator)?.parent.onAddRound()
+    }
+
+    /// Ends score entry, like tapping outside the grid.
+    private func finish() {
+        guard let field = activeField else { return }
+        (field.delegate as? ScoreField.Coordinator)?.endEntry()
+    }
+
+    private func toggleSign() {
         guard let field = activeField else { return }
         let current = field.text ?? ""
         let toggled = current.hasPrefix("-") ? String(current.dropFirst()) : "-" + current
@@ -151,7 +211,7 @@ final class ScoreKeyboardBar: UIToolbar {
         field.sendActions(for: .editingChanged)
     }
 
-    @objc private func moveToNextCell() {
+    private func moveToNextCell() {
         guard let field = activeField else { return }
         _ = field.delegate?.textFieldShouldReturn?(field)
     }

@@ -38,10 +38,57 @@ final class ScoreboardUITests: XCTestCase {
             let readsFirst = earlier.minY < later.minY - 1 || (abs(earlier.minY - later.minY) <= 1 && earlier.minX < later.minX)
             XCTAssertTrue(readsFirst, "Tiles read left to right, top to bottom, from highest total")
         }
-        XCTAssertEqual(grace.label, "1. Grace, 8 points, leading")
+        XCTAssertEqual(grace.label, "Grace, 8 points, last played round 1, leading")
 
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(app.textFields["score-0-0"].waitForExistence(timeout: 5), "Portrait returns to the grid")
+    }
+
+    @MainActor
+    func testTheDisplayCanBeLimitedToEarlierRoundsAndCountsOnlyScoredRounds() throws {
+        startMatch(with: ["Ada", "Grace", "Linus"])
+        // Round 2: Grace is left blank (didn't play); Linus scores an explicit 0 (played).
+        enterScores(["3", "8", "5", "10", "", "0"])
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+
+        let ada = app.otherElements["standing-Ada"]
+        XCTAssertTrue(ada.waitForExistence(timeout: 5))
+        XCTAssertEqual(ada.label, "Ada, 13 points, last played round 2, leading")
+        XCTAssertEqual(app.otherElements["standing-Grace"].label, "Grace, 8 points, last played round 1")
+        XCTAssertEqual(app.otherElements["standing-Linus"].label, "Linus, 5 points, last played round 2")
+
+        // Three rounds (Next after the last cell added an empty one): the dial offers 1, 2, Total. Turn it two
+        // options downwards, around the curve towards the bottom edge.
+        let dial = app.descendants(matching: .any)["round-dial"]
+        XCTAssertEqual(dial.value as? String, "Total")
+        dial.point(atDegrees: 39, track: 0.7).tap()
+        sleep(1)
+        XCTAssertEqual(dial.value as? String, "2", "Tapping the label next to the marker selects it")
+        dial.point(atDegrees: 70).press(forDuration: 0.1, thenDragTo: dial.point(atDegrees: 28))
+        sleep(1)
+        XCTAssertEqual(dial.value as? String, "1")
+
+        XCTAssertEqual(app.otherElements["standing-Grace"].label, "Grace, 8 points, last played round 1, leading")
+        XCTAssertEqual(ada.label, "Ada, 3 points, last played round 1")
+        XCTAssertLessThan(app.otherElements["standing-Grace"].frame.minX, ada.frame.minX, "Grace leads after round 1")
+
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(app.textFields["score-0-0"].waitForExistence(timeout: 5))
+        app.buttons["Add Round"].tap()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(dial.waitForExistence(timeout: 5))
+        XCTAssertEqual(dial.value as? String, "1", "Kept after turning back, and adding an empty round isn't a score change")
+
+        XCUIDevice.shared.orientation = .portrait
+        let cell = app.textFields["score-1-1"]
+        XCTAssertTrue(cell.waitForExistence(timeout: 5))
+        cell.tap()
+        app.typeText("4")
+        app.buttons["done-entry"].tap()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(dial.waitForExistence(timeout: 5))
+        XCTAssertEqual(dial.value as? String, "Total", "Changing a score resets to Total")
     }
 
     @MainActor
@@ -111,9 +158,17 @@ final class ScoreboardUITests: XCTestCase {
     private func enterScores(_ scores: [String]) {
         app.textFields["score-0-0"].tap()
         for score in scores {
-            app.typeText(score)
+            if !score.isEmpty { app.typeText(score) }
             app.buttons["next-cell"].tap()
         }
-        app.buttons["Done"].tap()
+        app.buttons["done-entry"].tap()
+    }
+}
+
+private extension XCUIElement {
+    /// A point on the round dial's label track, at an angle measured from its bottom edge (0°) up to its right edge (90°).
+    func point(atDegrees degrees: Double, track: Double = 0.8) -> XCUICoordinate {
+        let radians = degrees * .pi / 180
+        return coordinate(withNormalizedOffset: CGVector(dx: 1 - track * cos(radians), dy: 1 - track * sin(radians)))
     }
 }

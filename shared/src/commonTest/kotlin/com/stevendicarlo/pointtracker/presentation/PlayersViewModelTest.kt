@@ -29,4 +29,17 @@ class PlayersViewModelTest {
 
         assertEquals(assigned to false, viewModel.currentState.players.single { it.name == "Grace" }.let { it.color to it.hasCustomColor })
     }
+
+    @Test
+    fun deletedPlayersMoveToTheirOwnListAndCanBeRestored() {
+        viewModel.delete(playerId = 1)
+
+        assertEquals(listOf("Grace"), viewModel.currentState.players.map { it.name })
+        assertEquals(listOf("Ada"), viewModel.currentState.deletedPlayers.map { it.name })
+        assertEquals(emptyList(), MatchViewModel(repository, matchId = 1).currentState.addablePlayers)
+
+        viewModel.restore(playerId = 1)
+
+        assertEquals(listOf("Ada", "Grace"), viewModel.currentState.players.map { it.name })
+    }
 }

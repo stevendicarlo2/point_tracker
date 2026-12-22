@@ -43,7 +43,7 @@ In the score grid, header, cell, and total views are keyed by player id rather t
 
 The grid scrolls on both axes in one `ScrollView`. The header row above it and the totals row below it sit outside it, so they stay put vertically, and are shifted by the scroll view's horizontal offset to stay in line with their columns. Their frames need `minWidth: 0`: without it a row as wide as all columns widens the screen's layout.
 
-The match screen chooses between grid and scoreboard by measuring the space its root `GeometryReader` is offered, with the safe-area insets added back so the keyboard doesn't make the screen look landscape. Measuring the content itself instead caused a loop: content still laid out for one orientation decided the next. Player colors are palette indices in the domain, plus an optional color the player picked (stored as 0xRRGGBB); `presentation/PlayerColor.kt` resolves them to RGB, so both frontends show the same colors; the standings order and ranks come from `Match.standings`.
+The match screen chooses between grid and scoreboard by measuring the space its root `GeometryReader` is offered, with the safe-area insets added back so the keyboard doesn't make the screen look landscape. Measuring the content itself instead caused a loop: content still laid out for one orientation decided the next. Deleting a player only sets `Player.isDeleted`: matches must reference known players, and keeping the record preserves history. Player colors are palette indices in the domain, plus an optional color the player picked (stored as 0xRRGGBB); `presentation/PlayerColor.kt` resolves them to RGB, so both frontends show the same colors; the standings order and ranks come from `Match.standings`.
 
 ## Why this split
 

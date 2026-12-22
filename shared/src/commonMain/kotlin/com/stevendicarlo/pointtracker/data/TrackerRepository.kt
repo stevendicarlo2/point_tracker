@@ -50,8 +50,17 @@ class TrackerRepository(
         apply(_data.value.addPlayerToMatch(matchId, choice))
 
     /** Sets or (with null) clears a player's own color, as 0xRRGGBB. Returns false for an unknown player. */
-    fun setPlayerColor(playerId: Long, customColor: Int?): Boolean {
-        val updated = _data.value.setPlayerColor(playerId, customColor) ?: return false
+    fun setPlayerColor(playerId: Long, customColor: Int?): Boolean = commitIfValid(_data.value.setPlayerColor(playerId, customColor))
+
+    /** Returns false for an unknown player, a blank name, or a name another player uses. */
+    fun renamePlayer(playerId: Long, name: String): Boolean = commitIfValid(_data.value.renamePlayer(playerId, name))
+
+    /** Deletes (hides) or restores a player. Returns false for an unknown player. */
+    fun setPlayerDeleted(playerId: Long, deleted: Boolean): Boolean =
+        commitIfValid(_data.value.setPlayerDeleted(playerId, deleted))
+
+    private fun commitIfValid(updated: TrackerData?): Boolean {
+        if (updated == null) return false
         commit(updated)
         return true
     }

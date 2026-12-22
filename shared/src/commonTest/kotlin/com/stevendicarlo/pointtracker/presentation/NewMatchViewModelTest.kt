@@ -70,6 +70,21 @@ class NewMatchViewModelTest {
     }
 
     @Test
+    fun deletedPlayersAreOnlyListedOnceTheirNameIsTyped() {
+        NewMatchViewModel(repository, gameId = 1).apply { addPlayer("Ada"); addPlayer("Grace"); start() }
+        repository.setPlayerDeleted(1, deleted = true)
+        val viewModel = NewMatchViewModel(repository, gameId = 1)
+
+        assertEquals(listOf("Grace"), viewModel.currentState.options.map { it.name })
+
+        viewModel.addPlayer("ada")
+        val ada = viewModel.currentState.options.single { it.name == "Ada" }
+        viewModel.togglePlayer(ada.key)
+
+        assertEquals(listOf("Ada" to false, "Grace" to false), viewModel.currentState.options.map { it.name to it.isSelected })
+    }
+
+    @Test
     fun movingASelectedPlayerChangesTheColumnOrder() {
         val viewModel = NewMatchViewModel(repository, gameId = 1)
         viewModel.addPlayer("Ada")

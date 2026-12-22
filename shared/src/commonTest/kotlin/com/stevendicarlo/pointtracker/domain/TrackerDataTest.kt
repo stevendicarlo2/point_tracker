@@ -89,9 +89,46 @@ class TrackerDataTest {
     }
 
     @Test
-    fun standingsRankFromHighestTotalWithTiesSharingARank() {
-        val match = Match(1, 1, 0, listOf(1, 2, 3, 4), listOf(listOf(5, 9, 5, 1)))
+    fun standingsThroughARoundCountOnlyThoseRoundsAndBlankIsNotPlayed() {
+        val match = Match(
+            1, 1, 0, listOf(1, 2, 3),
+            listOf(listOf(5, 9, 0), listOf(null, 0, 2), listOf(10, null, null), listOf(null, null, null)),
+        )
 
-        assertEquals(listOf(1 to 1, 0 to 2, 2 to 2, 3 to 4), match.standings)
+        assertEquals(listOf(1, 0, 2), match.standingsThrough(2))
+        assertEquals(listOf(15, 9, 2), match.totalsThrough(3))
+        assertEquals(listOf(1, 2, 2), match.latestRoundPlayedThrough(2), "An explicit 0 counts as played")
+        assertEquals(listOf(3, 2, 2), match.latestRoundPlayedThrough(4), "Blank rounds don't count")
+        assertEquals(listOf(0, 0, 0), match.latestRoundPlayedThrough(0))
+        assertEquals(listOf(0, 1, 2), match.standingsThrough(3))
+        assertEquals(setOf(1), match.leaderColumnsThrough(2))
+    }
+
+    @Test
+    fun renamingKeepsHistoryAndRejectsBlankOrTakenNames() {
+        val data = TrackerData().addGame("Hearts")!!.data
+            .startMatch(1, listOf(PlayerChoice.New("Ada"), PlayerChoice.New("Grace")), 0)!!.data
+            .setPlayerDeleted(2, deleted = true)!!
+
+        val renamed = data.renamePlayer(1, "  Ada L ")!!
+
+        assertEquals("Ada L", renamed.player(1)?.name)
+        assertEquals(listOf(1L, 2L), renamed.matches.single().playerIds)
+        assertNull(data.renamePlayer(1, " "))
+        assertNull(data.renamePlayer(1, "grace"), "Deleted players' names stay taken")
+        assertEquals(data, data.renamePlayer(1, "ada")!!.renamePlayer(1, "Ada"), "Changing only case is allowed")
+    }
+
+    @Test
+    fun deletedPlayersKeepTheirMatchesAndAreRestoredByPlayingAgain() {
+        val data = TrackerData().addGame("Hearts")!!.data
+            .startMatch(1, listOf(PlayerChoice.New("Ada")), 0)!!.data
+            .setPlayerDeleted(1, deleted = true)!!
+
+        assertEquals(listOf(1L), data.matches.single().playerIds)
+
+        val replayed = data.startMatch(1, listOf(PlayerChoice.New("ada")), 0)!!.data
+
+        assertEquals(listOf(Player(1, "Ada", 0)), replayed.players)
     }
 }

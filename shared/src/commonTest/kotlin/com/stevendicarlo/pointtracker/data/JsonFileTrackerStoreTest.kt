@@ -30,6 +30,7 @@ class JsonFileTrackerStoreTest {
             .startMatch(1, listOf(PlayerChoice.New("Ada"), PlayerChoice.New("Grace")), 1_000)!!.data
             .let { it.replaceMatch(it.matches.single().withScore(0, 1, -3).withNewRound()) }
             .setPlayerColor(2, 0x123456)!!
+            .setPlayerDeleted(1, deleted = true)!!
 
         store.save(data)
 

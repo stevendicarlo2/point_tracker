@@ -1,6 +1,7 @@
 package com.stevendicarlo.pointtracker.presentation
 
 import com.stevendicarlo.pointtracker.data.TrackerRepository
+import com.stevendicarlo.pointtracker.domain.Match
 import com.stevendicarlo.pointtracker.domain.Player
 import com.stevendicarlo.pointtracker.domain.PlayerChoice
 import com.stevendicarlo.pointtracker.domain.TrackerData
@@ -8,9 +9,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
- * Score grid: one column per player, one row per round, totals at the bottom. [standings] ranks players from highest
- * to lowest total for the scoreboard display. [addablePlayers] lists previous players who are not in this match,
- * those who have played the most matches first, then alphabetically.
+ * Score grid: one column per player, one row per round, totals at the bottom. [standings] orders players from highest
+ * to lowest total for the scoreboard display. [addablePlayers] lists previous players who are not in this match and
+ * not deleted, those who have played the most matches first, then alphabetically. [enteredScoresKey] changes exactly
+ * when an entered score changes; moving columns or adding empty rounds or players leaves it as is.
  */
 data class MatchState(
     val title: String,
@@ -19,12 +21,16 @@ data class MatchState(
     val totals: List<TotalCell>,
     val standings: List<Standing>,
     val addablePlayers: List<MatchPlayer>,
+    val enteredScoresKey: String,
 )
 
 data class MatchPlayer(val id: Long, val name: String, val color: PlayerColor)
 
-/** One line of the scoreboard. Tied totals share a [rank]; [isLeader] is false for everyone when all are tied. */
-data class Standing(val player: MatchPlayer, val points: Int, val rank: Int, val isLeader: Boolean)
+/**
+ * One player on the scoreboard. [latestRound] is the number of the latest counted round the player has a score in
+ * (0 counts; blank doesn't), or 0 when they have none. [isLeader] is false for everyone when all are tied.
+ */
+data class Standing(val player: MatchPlayer, val points: Int, val latestRound: Int, val isLeader: Boolean)
 
 /** [cells] holds the display text for each column; blank when no score is entered. */
 data class RoundRow(val number: Int, val cells: List<String>)
@@ -87,6 +93,12 @@ class MatchViewModel(private val repository: TrackerRepository, private val matc
         return CellPosition(round + 1, 0)
     }
 
+    /** The scoreboard counting only the first [roundCount] rounds: totals, rounds played, order, and leader. */
+    fun standingsThrough(roundCount: Int): List<Standing> {
+        val data = repository.data.value
+        return standings(data, checkNotNull(data.match(matchId)) { "No match $matchId" }, roundCount)
+    }
+
     private fun currentMatch() = checkNotNull(repository.data.value.match(matchId)) { "No match $matchId" }
 
     private fun toState(data: TrackerData): MatchState {
@@ -101,13 +113,24 @@ class MatchViewModel(private val repository: TrackerRepository, private val matc
                 RoundRow(number = index + 1, cells = scores.map { it?.toString().orEmpty() })
             },
             totals = totals.mapIndexed { column, points -> TotalCell(points, column in leaders) },
-            standings = match.standings.map { (column, rank) ->
-                Standing(players[column], totals[column], rank, column in leaders)
-            },
+            standings = standings(data, match, match.rounds.size),
             addablePlayers = data.playersByMatchesPlayed()
-                .filter { it.id !in match.playerIds }
+                .filter { it.id !in match.playerIds && !it.isDeleted }
                 .map { it.toMatchPlayer(it.id) },
+            enteredScoresKey = match.rounds.flatMapIndexed { round, scores ->
+                scores.mapIndexedNotNull { column, score -> score?.let { "$round:${match.playerIds[column]}=$it" } }
+            }.sorted().joinToString(","),
         )
+    }
+
+    private fun standings(data: TrackerData, match: Match, roundCount: Int): List<Standing> {
+        val totals = match.totalsThrough(roundCount)
+        val latest = match.latestRoundPlayedThrough(roundCount)
+        val leaders = match.leaderColumnsThrough(roundCount)
+        return match.standingsThrough(roundCount).map { column ->
+            val id = match.playerIds[column]
+            Standing(data.player(id).toMatchPlayer(id), totals[column], latest[column], column in leaders)
+        }
     }
 
     private fun Player?.toMatchPlayer(id: Long) =

@@ -7,10 +7,18 @@ data class Game(val id: Long, val name: String)
 const val PLAYER_COLOR_COUNT = 10
 
 /**
+ * Players are identified by [id]; matches refer to them by id, so renaming keeps their history.
  * [colorIndex] is in `0 until PLAYER_COLOR_COUNT` and is the player's assigned color. [customColor], when set, is a
  * color the player picked instead, as 0xRRGGBB; it replaces the assigned color everywhere they appear.
+ * A [isDeleted] player keeps their history but is no longer offered when picking players.
  */
-data class Player(val id: Long, val name: String, val colorIndex: Int, val customColor: Int? = null) {
+data class Player(
+    val id: Long,
+    val name: String,
+    val colorIndex: Int,
+    val customColor: Int? = null,
+    val isDeleted: Boolean = false,
+) {
     init {
         require(colorIndex in 0 until PLAYER_COLOR_COUNT) { "No player color $colorIndex" }
         require(customColor == null || customColor in 0..0xFFFFFF) { "Not an RGB color: $customColor" }
@@ -42,27 +50,35 @@ data class Match(
     }
 
     val totals: List<Int>
-        get() = playerIds.indices.map { column -> rounds.sumOf { it[column] ?: 0 } }
+        get() = totalsThrough(rounds.size)
+
+    /** Each column's total over the first [roundCount] rounds; an unscored round adds nothing. */
+    fun totalsThrough(roundCount: Int): List<Int> =
+        playerIds.indices.map { column -> rounds.take(roundCount).sumOf { it[column] ?: 0 } }
 
     /**
-     * Columns ordered from highest to lowest total; tied columns keep their column order. Each is paired with its
-     * rank, where tied totals share a rank (1, 1, 3).
+     * For each column, the number (1-based) of the latest of the first [roundCount] rounds the player has a score in,
+     * including 0; 0 when they have none. A blank entry means the player didn't play that round.
      */
-    val standings: List<Pair<Int, Int>>
-        get() {
-            val totals = totals
-            val order = playerIds.indices.sortedByDescending { totals[it] }
-            return order.map { column -> column to 1 + totals.count { it > totals[column] } }
-        }
+    fun latestRoundPlayedThrough(roundCount: Int): List<Int> =
+        playerIds.indices.map { column -> rounds.take(roundCount).indexOfLast { it[column] != null } + 1 }
 
-    /** Columns of the players with the highest total, or empty when every player is tied. */
+    /** Columns ordered from highest to lowest total over the first [roundCount] rounds; ties keep column order. */
+    fun standingsThrough(roundCount: Int): List<Int> {
+        val totals = totalsThrough(roundCount)
+        return playerIds.indices.sortedByDescending { totals[it] }
+    }
+
     val leaderColumns: Set<Int>
-        get() {
-            val totals = totals
-            val top = totals.max()
-            if (totals.all { it == top }) return emptySet()
-            return totals.indices.filterTo(mutableSetOf()) { totals[it] == top }
-        }
+        get() = leaderColumnsThrough(rounds.size)
+
+    /** Columns with the highest total over the first [roundCount] rounds, or empty when every player is tied. */
+    fun leaderColumnsThrough(roundCount: Int): Set<Int> {
+        val totals = totalsThrough(roundCount)
+        val top = totals.max()
+        if (totals.all { it == top }) return emptySet()
+        return totals.indices.filterTo(mutableSetOf()) { totals[it] == top }
+    }
 
     /** Rounds with at least one entered score. */
     val playedRoundCount: Int

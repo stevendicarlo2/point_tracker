@@ -11,8 +11,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 
 /**
- * [selectedPlayers] is in column order. [options] lists everyone who can be picked: previous players plus names typed
- * during this setup, those who have played the most matches first, then alphabetically. Typed names stay listed after being unchecked so they can be checked again.
+ * [selectedPlayers] is in column order. [options] lists everyone who can be picked: previous players who aren't deleted
+ * plus names typed during this setup, those who have played the most matches first, then alphabetically. Typing a
+ * deleted player's name picks that player (starting the match restores them) and lists them like a typed name. Typed names stay listed after being unchecked so they can be checked again.
  */
 data class NewMatchState(
     val selectedPlayers: List<SelectedPlayer>,
@@ -58,9 +59,9 @@ class NewMatchViewModel(private val repository: TrackerRepository, private val g
     /** Adds a player by name, reusing a previous player with the same name. Returns false when the name is blank. */
     fun addPlayer(name: String): Boolean {
         val normalized = normalizeName(name) ?: return false
-        val choice = repository.data.value.playerNamed(normalized)?.let { PlayerChoice.Existing(it.id) }
-            ?: PlayerChoice.New(normalized)
-        if (choice is PlayerChoice.New) {
+        val existing = repository.data.value.playerNamed(normalized)
+        val choice = existing?.let { PlayerChoice.Existing(it.id) } ?: PlayerChoice.New(normalized)
+        if (choice is PlayerChoice.New || existing?.isDeleted == true) {
             typedNames.update { names -> if (names.any { PlayerChoice.New(it).key == choice.key }) names else names + normalized }
         }
         choices.update { current -> if (current.any { it.key == choice.key }) current else current + choice }
@@ -70,8 +71,12 @@ class NewMatchViewModel(private val repository: TrackerRepository, private val g
     /** Saves the match and any new players. Returns the match id, or null when no players are selected. */
     fun start(): Long? = repository.startMatch(gameId, choices.value)?.id
 
-    private fun optionChoices(data: TrackerData, typedNames: List<String>): List<PlayerChoice> =
-        data.players.map { PlayerChoice.Existing(it.id) } + typedNames.map { PlayerChoice.New(it) }
+    private fun optionChoices(data: TrackerData, typedNames: List<String>): List<PlayerChoice> {
+        val activePlayers: List<PlayerChoice> = data.players.filterNot { it.isDeleted }.map { PlayerChoice.Existing(it.id) }
+        // A typed name is a new player, or a deleted player brought back by typing their name.
+        val typed = typedNames.map { name -> data.playerNamed(name)?.let { PlayerChoice.Existing(it.id) } ?: PlayerChoice.New(name) }
+        return (activePlayers + typed).distinctBy { it.key }
+    }
 
     private fun toState(data: TrackerData, choices: List<PlayerChoice>, typedNames: List<String>): NewMatchState {
         val selected = choices.mapNotNull { choice ->
