@@ -73,6 +73,7 @@ struct PlayersView: View {
         } message: {
             Text("Names can't be blank or match another player, including deleted players.")
         }
+        .sensoryFeedback(.error, trigger: renameFailed) { _, failed in failed }
         .task {
             for await newState in viewModel.state {
                 state = newState

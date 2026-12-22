@@ -38,6 +38,23 @@ Wherever players are listed for picking (new match, adding mid-match) or on the 
 - "Add Round" adds an empty round manually; on the keyboard bar, focus stays in the current cell. "Done" dismisses the keyboard.
 - **Delete a round**: touch and hold its round number, then choose "Delete Round". Only offered for a round with no entries (an entered 0 counts as an entry), even if it's the only round; other round numbers show no menu. Later rounds move up a number, so a scoreboard limited to an earlier round resets to Total if a later round's scores were renumbered. No confirmation, since nothing is lost.
 
+## Haptics
+
+Haptics follow Apple's [guidance](https://developer.apple.com/design/human-interface-guidelines/playing-haptics): each one marks a deliberate action, uses a system pattern for its documented meaning, and plays only when the iPhone's System Haptics setting is on. Standard controls (menus, swipe actions, the color picker) already play their own, so the app adds none to them.
+
+| Moment | Haptic |
+|---|---|
+| Picking up a column to drag | Medium impact |
+| A dragged column passing another | Selection |
+| A dropped column settling into place | Light impact |
+| Score keyboard bar buttons (−, Add Round, Done, Next) | Light impact, like a key tap |
+| A new round row appearing (Add Round, or Next in the last cell) | Soft impact |
+| Round dial moving to another option | Selection |
+| Round dial pushed past its first or last option | Rigid impact |
+| A rejected player rename | Error |
+
+Typing scores plays nothing extra; the keyboard's own haptics setting covers it.
+
 ## Not yet supported
 
 Deleting or renaming games or matches; removing a player from a match in progress; Android.

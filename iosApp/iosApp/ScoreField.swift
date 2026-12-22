@@ -138,17 +138,20 @@ final class ScoreKeyboardBar: UIView {
 
     private static let height: CGFloat = 46
 
+    /// The bar's buttons sit beside the keyboard's keys, so they tick like keys when tapped.
+    private let keyFeedback = UIImpactFeedbackGenerator(style: .light)
+
     private init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 320, height: Self.height))
         autoresizingMask = .flexibleWidth
-        let sign = Self.button(title: "−", prominent: false, action: UIAction { [weak self] _ in self?.toggleSign() })
+        let sign = Self.button(title: "−", prominent: false, action: UIAction { [weak self] _ in self?.key { $0.toggleSign() } })
         sign.accessibilityLabel = "Toggle negative"
         sign.accessibilityIdentifier = "toggle-sign"
-        let addRound = Self.button(title: "Add Round", prominent: false, action: UIAction { [weak self] _ in self?.addRound() })
+        let addRound = Self.button(title: "Add Round", prominent: false, action: UIAction { [weak self] _ in self?.key { $0.addRound() } })
         addRound.accessibilityIdentifier = "add-round-entry"
-        let done = Self.button(title: "Done", prominent: false, action: UIAction { [weak self] _ in self?.finish() })
+        let done = Self.button(title: "Done", prominent: false, action: UIAction { [weak self] _ in self?.key { $0.finish() } })
         done.accessibilityIdentifier = "done-entry"
-        let next = Self.button(title: "Next", prominent: true, action: UIAction { [weak self] _ in self?.moveToNextCell() })
+        let next = Self.button(title: "Next", prominent: true, action: UIAction { [weak self] _ in self?.key { $0.moveToNextCell() } })
         next.accessibilityIdentifier = "next-cell"
         let stack = UIStackView(arrangedSubviews: [sign, addRound, UIView(), done, next])
         stack.spacing = 8
@@ -187,6 +190,11 @@ final class ScoreKeyboardBar: UIView {
         button.setContentHuggingPriority(.required, for: .horizontal)
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
         return button
+    }
+
+    private func key(_ action: (ScoreKeyboardBar) -> Void) {
+        keyFeedback.impactOccurred()
+        action(self)
     }
 
     /// Adds an empty round; focus stays in the current cell.

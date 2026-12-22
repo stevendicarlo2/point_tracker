@@ -109,8 +109,7 @@ struct MatchView: View {
                 onAddNew: { viewModel.addPlayer(name: $0) }
             )
         }
-        .sensoryFeedback(.impact(weight: .medium), trigger: columnDrag?.playerId) { _, new in new != nil }
-        .sensoryFeedback(.selection, trigger: state.players.map(\.id)) { _, _ in columnDrag != nil }
+        .gridHaptics(draggedPlayer: columnDrag?.playerId, playerIds: state.players.map(\.id), roundCount: state.rounds.count)
         .task {
             for await newState in viewModel.state {
                 state = newState
@@ -420,5 +419,21 @@ private extension View {
     /// Lifts a dragged column above its neighbours and follows the finger.
     func columnDragStyle(offset: CGFloat?) -> some View {
         self.offset(x: offset ?? 0).zIndex(offset == nil ? 0 : 1)
+    }
+
+    /// Haptics for the score grid; see docs/features.md.
+    func gridHaptics(draggedPlayer: Int64?, playerIds: [Int64], roundCount: Int) -> some View {
+        let isDragging = draggedPlayer != nil
+        let pickUp: (Int64?, Int64?) -> Bool = { _, new in new != nil }
+        let setDown: (Int64?, Int64?) -> Bool = { old, new in old != nil && new == nil }
+        let passes: ([Int64], [Int64]) -> Bool = { _, _ in isDragging }
+        let roundAdded: (Int, Int) -> Bool = { old, new in new > old }
+        return self
+            // Picking up a column, then each neighbour it passes, then setting it down.
+            .sensoryFeedback(SensoryFeedback.impact(weight: .medium), trigger: draggedPlayer, condition: pickUp)
+            .sensoryFeedback(SensoryFeedback.selection, trigger: playerIds, condition: passes)
+            .sensoryFeedback(SensoryFeedback.impact(weight: .light), trigger: draggedPlayer, condition: setDown)
+            // A new round row appearing, from Add Round or from Next in the last cell.
+            .sensoryFeedback(SensoryFeedback.impact(flexibility: .soft), trigger: roundCount, condition: roundAdded)
     }
 }

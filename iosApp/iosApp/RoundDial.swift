@@ -16,6 +16,8 @@ struct RoundDial: View {
     /// Selection plus the drag's fractional turn, so options follow the finger between snaps.
     @State private var dragStart: (angle: Angle, position: Double)?
     @State private var position: Double?
+    /// Whether the drag has pushed past the first or last option, into the stretch.
+    @State private var isPastEnd = false
 
     private var labelRadius: CGFloat { radius * 0.7 }
 
@@ -34,6 +36,7 @@ struct RoundDial: View {
         .contentShape(QuarterDisc())
         .gesture(turnGesture)
         .sensoryFeedback(.selection, trigger: selection)
+        .sensoryFeedback(.impact(flexibility: .rigid), trigger: isPastEnd) { _, pastEnd in pastEnd }
         .accessibilityElement()
         .accessibilityLabel("Rounds shown")
         .accessibilityValue(labels[selection])
@@ -101,6 +104,7 @@ struct RoundDial: View {
                 var next = start.position + turned
                 // Resist past either end rather than stopping dead.
                 if next < 0 { next /= 3 } else if next > last { next = last + (next - last) / 3 }
+                isPastEnd = next < 0 || next > last
                 position = next
                 let nearest = Int(min(max(next.rounded(), 0), last))
                 if nearest != selection { selection = nearest }
@@ -110,6 +114,7 @@ struct RoundDial: View {
                     select(nearestLabelTo: value.location)
                 }
                 dragStart = nil
+                isPastEnd = false
                 withAnimation(.snappy) { position = nil }
             }
     }
