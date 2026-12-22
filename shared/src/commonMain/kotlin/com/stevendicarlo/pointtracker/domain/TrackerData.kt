@@ -28,6 +28,22 @@ data class TrackerData(
 
     fun playerNamed(name: String): Player? = players.find { it.name.equals(name.trim(), ignoreCase = true) }
 
+    /** How many matches, across all games, each player has been in. Players with none are absent. */
+    fun matchCounts(): Map<Long, Int> = matches.flatMap { it.playerIds }.groupingBy { it }.eachCount()
+
+    /** Players who have been in the most matches first, then alphabetically. */
+    fun playersByMatchesPlayed(): List<Player> {
+        val counts = matchCounts()
+        return players.sortedWith(compareByDescending<Player> { counts[it.id] ?: 0 }.thenBy { it.name.lowercase() })
+    }
+
+    /** Sets a player's own color as 0xRRGGBB, or clears it with null. Returns null for an unknown player. */
+    fun setPlayerColor(playerId: Long, customColor: Int?): TrackerData? {
+        val player = player(playerId) ?: return null
+        val updated = player.copy(customColor = customColor)
+        return copy(players = players.map { if (it.id == playerId) updated else it })
+    }
+
     /** Adds a game. Returns null when the name is blank or already used. */
     fun addGame(name: String): Change<Game>? {
         val normalized = normalizeName(name) ?: return null

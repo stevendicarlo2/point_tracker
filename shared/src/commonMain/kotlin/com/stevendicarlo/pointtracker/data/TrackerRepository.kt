@@ -49,6 +49,13 @@ class TrackerRepository(
     fun addPlayerToMatch(matchId: Long, choice: PlayerChoice): Match? =
         apply(_data.value.addPlayerToMatch(matchId, choice))
 
+    /** Sets or (with null) clears a player's own color, as 0xRRGGBB. Returns false for an unknown player. */
+    fun setPlayerColor(playerId: Long, customColor: Int?): Boolean {
+        val updated = _data.value.setPlayerColor(playerId, customColor) ?: return false
+        commit(updated)
+        return true
+    }
+
     fun updateMatch(matchId: Long, transform: (Match) -> Match) {
         val match = _data.value.match(matchId) ?: return
         commit(_data.value.replaceMatch(transform(match)))

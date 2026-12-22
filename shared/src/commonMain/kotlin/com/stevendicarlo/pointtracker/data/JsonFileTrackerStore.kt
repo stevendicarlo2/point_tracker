@@ -64,7 +64,7 @@ private data class StoredData(
             games = games.map { Game(it.id, it.name) },
             players = players.sortedBy { it.id }.fold(emptyList<Player>()) { loaded, stored ->
                 // Players saved before colors existed have none; give them one the same way new players get one.
-                loaded + Player(stored.id, stored.name, stored.colorIndex ?: leastUsedColor(loaded))
+                loaded + Player(stored.id, stored.name, stored.colorIndex ?: leastUsedColor(loaded), stored.customColor)
             },
             matches = matches.map { Match(it.id, it.gameId, it.createdAtEpochMillis, it.playerIds, it.rounds) },
         )
@@ -74,7 +74,7 @@ private data class StoredData(
         fun from(data: TrackerData) = StoredData(
             version = CURRENT_VERSION,
             games = data.games.map { StoredGame(it.id, it.name) },
-            players = data.players.map { StoredPlayer(it.id, it.name, it.colorIndex) },
+            players = data.players.map { StoredPlayer(it.id, it.name, it.colorIndex, it.customColor) },
             matches = data.matches.map { StoredMatch(it.id, it.gameId, it.createdAtEpochMillis, it.playerIds, it.rounds) },
         )
     }
@@ -84,7 +84,12 @@ private data class StoredData(
 private data class StoredGame(val id: Long, val name: String)
 
 @Serializable
-private data class StoredPlayer(val id: Long, val name: String, val colorIndex: Int? = null)
+private data class StoredPlayer(
+    val id: Long,
+    val name: String,
+    val colorIndex: Int? = null,
+    val customColor: Int? = null,
+)
 
 @Serializable
 private data class StoredMatch(

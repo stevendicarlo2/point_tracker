@@ -6,10 +6,14 @@ data class Game(val id: Long, val name: String)
 /** Number of distinct player colors. A player's [Player.colorIndex] picks one; presentation maps it to a real color. */
 const val PLAYER_COLOR_COUNT = 10
 
-/** [colorIndex] is in `0 until PLAYER_COLOR_COUNT` and identifies the player's color everywhere they appear. */
-data class Player(val id: Long, val name: String, val colorIndex: Int) {
+/**
+ * [colorIndex] is in `0 until PLAYER_COLOR_COUNT` and is the player's assigned color. [customColor], when set, is a
+ * color the player picked instead, as 0xRRGGBB; it replaces the assigned color everywhere they appear.
+ */
+data class Player(val id: Long, val name: String, val colorIndex: Int, val customColor: Int? = null) {
     init {
         require(colorIndex in 0 until PLAYER_COLOR_COUNT) { "No player color $colorIndex" }
+        require(customColor == null || customColor in 0..0xFFFFFF) { "Not an RGB color: $customColor" }
     }
 }
 

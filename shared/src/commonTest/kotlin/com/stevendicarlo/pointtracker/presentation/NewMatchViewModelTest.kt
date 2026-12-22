@@ -60,6 +60,16 @@ class NewMatchViewModelTest {
     }
 
     @Test
+    fun optionsListTheMostPlayedFirstThenAlphabetically() {
+        NewMatchViewModel(repository, gameId = 1).apply { addPlayer("Linus"); addPlayer("Grace"); start() }
+        NewMatchViewModel(repository, gameId = 1).apply { addPlayer("Linus"); start() }
+        val viewModel = NewMatchViewModel(repository, gameId = 1)
+        viewModel.addPlayer("Ada")
+
+        assertEquals(listOf("Linus", "Grace", "Ada"), viewModel.currentState.options.map { it.name })
+    }
+
+    @Test
     fun movingASelectedPlayerChangesTheColumnOrder() {
         val viewModel = NewMatchViewModel(repository, gameId = 1)
         viewModel.addPlayer("Ada")

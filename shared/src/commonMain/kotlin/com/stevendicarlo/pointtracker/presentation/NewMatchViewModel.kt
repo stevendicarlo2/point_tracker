@@ -11,8 +11,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 
 /**
- * [selectedPlayers] is in column order. [options] lists everyone who can be picked, alphabetically: previous players
- * plus names typed during this setup. Typed names stay listed after being unchecked so they can be checked again.
+ * [selectedPlayers] is in column order. [options] lists everyone who can be picked: previous players plus names typed
+ * during this setup, those who have played the most matches first, then alphabetically. Typed names stay listed after being unchecked so they can be checked again.
  */
 data class NewMatchState(
     val selectedPlayers: List<SelectedPlayer>,
@@ -79,18 +79,21 @@ class NewMatchViewModel(private val repository: TrackerRepository, private val g
             SelectedPlayer(choice.key, name, color)
         }
         val selectedKeys = choices.mapTo(mutableSetOf()) { it.key }
+        val counts = data.matchCounts()
         val options = optionChoices(data, typedNames)
             .mapNotNull { choice ->
                 val (name, color) = data.describe(choice) ?: return@mapNotNull null
-                PlayerOption(choice.key, name, color, choice.key in selectedKeys)
+                val matchCount = (choice as? PlayerChoice.Existing)?.let { counts[it.playerId] } ?: 0
+                matchCount to PlayerOption(choice.key, name, color, choice.key in selectedKeys)
             }
-            .sortedBy { it.name.lowercase() }
+            .sortedWith(compareByDescending<Pair<Int, PlayerOption>> { it.first }.thenBy { it.second.name.lowercase() })
+            .map { it.second }
         return NewMatchState(selected, options, canStart = selected.isNotEmpty())
     }
 
     /** Display name and color for a choice; typed names have no color yet. Null for an unknown player. */
     private fun TrackerData.describe(choice: PlayerChoice): Pair<String, PlayerColor?>? = when (choice) {
-        is PlayerChoice.Existing -> player(choice.playerId)?.let { it.name to PlayerColor.forIndex(it.colorIndex) }
+        is PlayerChoice.Existing -> player(choice.playerId)?.let { it.name to it.displayColor }
         is PlayerChoice.New -> choice.name to null
     }
 }

@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.map
 /**
  * Score grid: one column per player, one row per round, totals at the bottom. [standings] ranks players from highest
  * to lowest total for the scoreboard display. [addablePlayers] lists previous players who are not in this match,
- * alphabetically.
+ * those who have played the most matches first, then alphabetically.
  */
 data class MatchState(
     val title: String,
@@ -104,15 +104,14 @@ class MatchViewModel(private val repository: TrackerRepository, private val matc
             standings = match.standings.map { (column, rank) ->
                 Standing(players[column], totals[column], rank, column in leaders)
             },
-            addablePlayers = data.players
+            addablePlayers = data.playersByMatchesPlayed()
                 .filter { it.id !in match.playerIds }
-                .sortedBy { it.name.lowercase() }
                 .map { it.toMatchPlayer(it.id) },
         )
     }
 
     private fun Player?.toMatchPlayer(id: Long) =
-        MatchPlayer(id, this?.name.orEmpty(), PlayerColor.forIndex(this?.colorIndex ?: 0))
+        MatchPlayer(id, this?.name.orEmpty(), this?.displayColor ?: PlayerColor.forIndex(0))
 
     private companion object {
         const val MAX_DIGITS = 6

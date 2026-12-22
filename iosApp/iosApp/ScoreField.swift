@@ -51,10 +51,16 @@ struct ScoreField: UIViewRepresentable {
             field.text = text
         }
         field.wantsFocus = focusedCell == cell
-        if field.wantsFocus {
-            field.focusIfPossible()
-        } else if focusedCell == nil && field.isFirstResponder {
-            field.resignFirstResponder()
+        let shouldResign = focusedCell == nil
+        // Changing the first responder moves the keyboard and calls back into the delegate, which updates SwiftUI
+        // state; doing that during this view update makes SwiftUI report a layout cycle, so wait until it finishes.
+        // The previous cell stays first responder until then, so the keyboard still never hides between cells.
+        DispatchQueue.main.async {
+            if field.wantsFocus {
+                field.focusIfPossible()
+            } else if shouldResign && field.isFirstResponder {
+                field.resignFirstResponder()
+            }
         }
     }
 

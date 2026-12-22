@@ -12,16 +12,25 @@ struct RootView: View {
     @State private var storageProblem: StorageProblem?
 
     var body: some View {
-        NavigationStack(path: $path) {
-            GamesView(repository: repository)
-                .navigationDestination(for: Route.self) { route in
-                    switch route {
-                    case .game(let gameId):
-                        MatchesView(repository: repository, gameId: gameId) { path.append(.match($0)) }
-                    case .match(let matchId):
-                        MatchView(repository: repository, matchId: matchId)
-                    }
+        TabView {
+            Tab("Games", systemImage: "dice") {
+                NavigationStack(path: $path) {
+                    GamesView(repository: repository)
+                        .navigationDestination(for: Route.self) { route in
+                            switch route {
+                            case .game(let gameId):
+                                MatchesView(repository: repository, gameId: gameId) { path.append(.match($0)) }
+                            case .match(let matchId):
+                                MatchView(repository: repository, matchId: matchId)
+                            }
+                        }
                 }
+            }
+            Tab("Players", systemImage: "person.2") {
+                NavigationStack {
+                    PlayersView(repository: repository)
+                }
+            }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             if let storageProblem {

@@ -66,6 +66,22 @@ final class ScoreboardUITests: XCTestCase {
     }
 
     @MainActor
+    func testDraggingAColumnToTheEdgeScrollsTheGrid() throws {
+        startMatch(with: ["Ada", "Grace", "Linus", "Margaret", "Alan", "Barbara", "Edsger"])
+        let ada = app.staticTexts["header-Ada"]
+        XCTAssertFalse(app.staticTexts["header-Edsger"].isHittable, "Edsger starts off screen")
+
+        let start = ada.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0)).withOffset(CGVector(dx: 0, dy: ada.frame.midY))
+        start.press(forDuration: 0.6, thenDragTo: edge, withVelocity: .default, thenHoldForDuration: 3)
+        sleep(1)
+
+        let edsger = app.staticTexts["header-Edsger"]
+        XCTAssertTrue(edsger.isHittable, "Holding at the edge scrolled to the last columns")
+        XCTAssertGreaterThan(ada.frame.minX, edsger.frame.minX, "Ada was carried past Edsger to the end")
+    }
+
+    @MainActor
     func testTotalsAndAddRoundStayOnScreenWhenRoundsOverflow() throws {
         startMatch(with: ["Ada", "Grace"])
         let addRound = app.buttons["Add Round"]

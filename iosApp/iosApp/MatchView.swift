@@ -6,11 +6,17 @@ struct CellID: Hashable {
     let column: Int
 }
 
-/// A column being dragged by its header. `translation` is the finger's horizontal travel since the drag began.
+/// A column being dragged by its header. `translation` is the finger's horizontal travel since the drag began and
+/// `scrolled` how far the grid has auto-scrolled since then; together they are the column's travel through the grid.
 private struct ColumnDrag: Equatable {
     let playerId: Int64
     let startColumn: Int
     var translation: CGFloat
+    var scrolled: CGFloat = 0
+    /// The finger's horizontal position on screen, which drives auto-scrolling near the grid's edges.
+    var fingerX: CGFloat
+
+    var travel: CGFloat { translation + scrolled }
 }
 
 /// Scroll target for a score cell. Keyed by player rather than column so it survives column moves.
@@ -27,7 +33,9 @@ struct MatchView: View {
     @State private var isAddingPlayer = false
     /// Landscape shows the scoreboard display instead of the grid.
     @State private var isLandscape = false
-    @State private var viewportWidth: CGFloat = 0
+    @State private var viewportFrame: CGRect = .zero
+    @State private var gridScrollView = ScrollViewReference()
+    @State private var autoScroll: Task<Void, Never>?
     /// The grid's horizontal scroll offset, mirrored by the header and totals rows so they stay in line with their columns.
     @State private var scrollX: CGFloat = 0
 
@@ -36,6 +44,9 @@ struct MatchView: View {
     private let horizontalPadding: CGFloat = 16
     /// Narrowest a column gets before the grid scrolls sideways; fits a six-digit negative score.
     private let minColumnWidth: CGFloat = 80
+    /// Dragging a column within this distance of the grid's edge scrolls the grid that way.
+    private let autoScrollZone: CGFloat = 60
+    private let maxAutoScrollStep: CGFloat = 14
 
     init(repository: TrackerRepository, matchId: Int64) {
         let viewModel = MatchViewModel(repository: repository, matchId: matchId)
@@ -63,7 +74,11 @@ struct MatchView: View {
             // A scoreboard on the table shouldn't let the screen lock.
             UIApplication.shared.isIdleTimerDisabled = landscape
         }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+            autoScroll?.cancel()
+        }
+        .toolbar(.hidden, for: .tabBar)
         .toolbar(isLandscape ? .hidden : .visible, for: .navigationBar)
         .statusBarHidden(isLandscape)
         .persistentSystemOverlays(isLandscape ? .hidden : .automatic)
@@ -113,6 +128,8 @@ struct MatchView: View {
 
     private var columnStep: CGFloat { columnWidth + spacing }
 
+    private var viewportWidth: CGFloat { viewportFrame.width }
+
     private var grid: some View {
         VStack(spacing: 0) {
             // Outside the scroll view so it stays at the top; offset to follow the grid sideways.
@@ -146,10 +163,11 @@ struct MatchView: View {
                     }
                     .padding(.vertical, spacing)
                     .frame(minWidth: viewportWidth, alignment: .leading)
+                    .background(EnclosingScrollViewFinder(reference: gridScrollView))
                 }
                 .defaultScrollAnchor(.topLeading)
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewportWidth = $0 }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { viewportFrame = $0 }
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x + $0.contentInsets.leading } action: { _, x in
                     scrollX = x
                 }
@@ -225,9 +243,15 @@ struct MatchView: View {
                     .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
                     .onChanged { value in
                         guard case .second(true, let drag) = value else { return }
-                        updateColumnDrag(player: player, translation: drag?.translation.width ?? 0)
+                        updateColumnDrag(
+                            player: player,
+                            translation: drag?.translation.width ?? 0,
+                            fingerX: drag?.location.x ?? viewportFrame.midX
+                        )
                     }
                     .onEnded { _ in
+                        autoScroll?.cancel()
+                        autoScroll = nil
                         withAnimation(.snappy) { columnDrag = nil }
                     }
             )
@@ -236,17 +260,62 @@ struct MatchView: View {
             .accessibilityHint("Touch and hold, then drag to move this column")
     }
 
-    private func updateColumnDrag(player: MatchPlayer, translation: CGFloat) {
+    private func updateColumnDrag(player: MatchPlayer, translation: CGFloat, fingerX: CGFloat) {
         guard let column = state.players.firstIndex(where: { $0.id == player.id }) else { return }
         if columnDrag == nil {
             // Leave score entry first: focus is tracked by position, which a column move would invalidate.
             focusedCell = nil
-            withAnimation(.snappy) { columnDrag = ColumnDrag(playerId: player.id, startColumn: column, translation: 0) }
+            withAnimation(.snappy) {
+                columnDrag = ColumnDrag(playerId: player.id, startColumn: column, translation: 0, fingerX: fingerX)
+            }
+            startAutoScroll()
         }
-        guard var drag = columnDrag, drag.playerId == player.id, columnStep > 0 else { return }
+        guard var drag = columnDrag, drag.playerId == player.id else { return }
         drag.translation = translation
+        drag.fingerX = fingerX
         columnDrag = drag
-        let target = min(max(drag.startColumn + Int((translation / columnStep).rounded()), 0), state.players.count - 1)
+        moveDraggedColumnUnderFinger()
+    }
+
+    /// While a column is dragged near either edge of the grid, scrolls that way (faster nearer the edge) and keeps
+    /// the column under the finger.
+    private func startAutoScroll() {
+        autoScroll?.cancel()
+        autoScroll = Task { @MainActor in
+            while !Task.isCancelled, var drag = columnDrag {
+                if let scrollView = gridScrollView.scrollView {
+                    let step = autoScrollStep(fingerX: drag.fingerX)
+                    let inset = scrollView.adjustedContentInset
+                    let minX = -inset.left
+                    let maxX = max(minX, scrollView.contentSize.width - scrollView.bounds.width + inset.right)
+                    let x = min(max(scrollView.contentOffset.x + step, minX), maxX)
+                    let applied = x - scrollView.contentOffset.x
+                    if applied != 0 {
+                        scrollView.contentOffset.x = x
+                        scrollX = x + inset.left
+                        drag.scrolled += applied
+                        columnDrag = drag
+                        moveDraggedColumnUnderFinger()
+                    }
+                }
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
+    }
+
+    private func autoScrollStep(fingerX: CGFloat) -> CGFloat {
+        let fromLeading = fingerX - viewportFrame.minX
+        let fromTrailing = viewportFrame.maxX - fingerX
+        if fromLeading < autoScrollZone { return -maxAutoScrollStep * (1 - max(fromLeading, 0) / autoScrollZone) }
+        if fromTrailing < autoScrollZone { return maxAutoScrollStep * (1 - max(fromTrailing, 0) / autoScrollZone) }
+        return 0
+    }
+
+    /// Moves the dragged player to whichever column slot their header has travelled to.
+    private func moveDraggedColumnUnderFinger() {
+        guard let drag = columnDrag, columnStep > 0,
+              let column = state.players.firstIndex(where: { $0.id == drag.playerId }) else { return }
+        let target = min(max(drag.startColumn + Int((drag.travel / columnStep).rounded()), 0), state.players.count - 1)
         if target != column {
             withAnimation(.snappy) {
                 viewModel.movePlayer(from: Int32(column), to: Int32(target))
@@ -260,7 +329,7 @@ struct MatchView: View {
     private func dragOffset(for player: MatchPlayer) -> CGFloat? {
         guard let drag = columnDrag, drag.playerId == player.id,
               let column = state.players.firstIndex(where: { $0.id == player.id }) else { return nil }
-        return drag.translation - CGFloat(column - drag.startColumn) * columnStep
+        return drag.travel - CGFloat(column - drag.startColumn) * columnStep
     }
 
     private func row(label: String, @ViewBuilder content: () -> some View) -> some View {

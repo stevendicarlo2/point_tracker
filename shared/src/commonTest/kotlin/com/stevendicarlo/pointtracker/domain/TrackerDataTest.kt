@@ -75,6 +75,20 @@ class TrackerDataTest {
     }
 
     @Test
+    fun playersAreOrderedByMatchesPlayedThenAlphabetically() {
+        val data = TrackerData(
+            games = listOf(Game(1, "Hearts"), Game(2, "Spades")),
+            players = listOf(Player(1, "linus", 0), Player(2, "Grace", 1), Player(3, "Ada", 2), Player(4, "Alan", 3)),
+            matches = listOf(
+                Match(1, 1, 0, listOf(1, 2), listOf(listOf(null, null))),
+                Match(2, 2, 0, listOf(1, 4), listOf(listOf(null, null))),
+            ),
+        )
+
+        assertEquals(listOf("linus", "Alan", "Grace", "Ada"), data.playersByMatchesPlayed().map { it.name })
+    }
+
+    @Test
     fun standingsRankFromHighestTotalWithTiesSharingARank() {
         val match = Match(1, 1, 0, listOf(1, 2, 3, 4), listOf(listOf(5, 9, 5, 1)))
 
