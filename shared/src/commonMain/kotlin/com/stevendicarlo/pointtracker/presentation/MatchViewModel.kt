@@ -148,9 +148,6 @@ class MatchViewModel(private val repository: TrackerRepository, private val matc
         }
     }
 
-    private fun Player?.toMatchPlayer(id: Long) =
-        MatchPlayer(id, this?.name.orEmpty(), this?.displayColor ?: PlayerColor.forIndex(0))
-
     private companion object {
         const val MAX_DIGITS = 6
         val PARTIAL_SCORE = Regex("-?\\d{0,$MAX_DIGITS}")
@@ -158,3 +155,6 @@ class MatchViewModel(private val repository: TrackerRepository, private val matc
         fun parseScore(text: String): Int? = text.takeIf { PARTIAL_SCORE.matches(it) }?.toIntOrNull()
     }
 }
+
+internal fun Player?.toMatchPlayer(id: Long) =
+    MatchPlayer(id, this?.name.orEmpty(), this?.displayColor ?: PlayerColor.forIndex(0))

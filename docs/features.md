@@ -16,7 +16,7 @@ The app has two tabs, **Games** and **Players**. The tab bar is hidden on the ma
 Wherever players are listed for picking (new match, adding mid-match) or on the Players tab, those who have played the most matches across all games come first, then alphabetical order breaks ties.
 
 1. **Games** (home): every game, alphabetically, with its match count. Add a game from the toolbar.
-2. **Matches**: one game's match history, newest first, showing players, rounds played, and who is leading. Start a new match from the toolbar.
+2. **Matches**: one game's match history, newest first. Each row shows the short date and time it started (for example "12/21/26 1:57 PM"), its players in column order, each with a dot in their color (up to four; with more, the first three and "+N more"), rounds played, and who is leading, also with color dots. Start a new match from the toolbar.
 3. **New match** (sheet): check players in "All Players": everyone who has played before, plus names typed during this setup. Typing a name that matches a previous player (ignoring case) checks that player instead of creating a duplicate. Typed names stay in the list when unchecked so they can be checked again; they are only saved when the match starts, so cancelling leaves nothing behind. Checked players appear above in column order (a newly checked player goes last); drag a handle to reorder. Unchecking is the only way to remove a player, so there are no delete buttons.
 
    "All Players" stays still while players are checked and unchecked. While everything fits on screen, it is pinned to the bottom and the checked list grows into the empty space above it. Once the content is taller than the screen, the sheet scrolls by however much the checked list grew or shrank.
