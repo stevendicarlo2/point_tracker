@@ -24,7 +24,7 @@ class MatchViewModelTest {
 
         val state = viewModel.currentState
         assertEquals(listOf("Ada", "Grace"), state.players.map { it.name })
-        assertEquals(listOf(RoundRow(1, listOf("-2", "7"))), state.rounds)
+        assertEquals(listOf(RoundRow(1, listOf("-2", "7"), isDeletable = false)), state.rounds)
         assertEquals(listOf(TotalCell(-2, isLeader = false), TotalCell(7, isLeader = true)), state.totals)
     }
 
@@ -141,5 +141,25 @@ class MatchViewModelTest {
 
         viewModel.setScore(0, 0, "0")
         assertNotEquals(key, viewModel.currentState.enteredScoresKey, "An explicit 0 is an entered score")
+    }
+
+    @Test
+    fun onlyEmptyRoundsCanBeDeletedAndLaterRoundsMoveUp() {
+        assertTrue(viewModel.currentState.rounds[0].isDeletable, "An empty round can go even when it's the only one")
+        assertTrue(viewModel.deleteRound(0))
+        assertEquals(emptyList<RoundRow>(), viewModel.currentState.rounds)
+
+        viewModel.addRound()
+        viewModel.addRound()
+        viewModel.addRound()
+        viewModel.setScore(0, 0, "4")
+        viewModel.setScore(2, 1, "0")
+        assertEquals(listOf(false, true, false), viewModel.currentState.rounds.map { it.isDeletable }, "An explicit 0 counts")
+        assertFalse(viewModel.deleteRound(2))
+
+        assertTrue(viewModel.deleteRound(1))
+        val rounds = viewModel.currentState.rounds
+        assertEquals(listOf(1, 2), rounds.map { it.number })
+        assertEquals(listOf("", "0"), rounds[1].cells)
     }
 }

@@ -12,7 +12,8 @@ import kotlinx.coroutines.flow.map
  * Score grid: one column per player, one row per round, totals at the bottom. [standings] orders players from highest
  * to lowest total for the scoreboard display. [addablePlayers] lists previous players who are not in this match and
  * not deleted, those who have played the most matches first, then alphabetically. [enteredScoresKey] changes exactly
- * when an entered score changes; moving columns or adding empty rounds or players leaves it as is.
+ * when an entered score changes or moves to another round (deleting an empty round renumbers later ones); moving
+ * columns or adding empty rounds or players leaves it as is.
  */
 data class MatchState(
     val title: String,
@@ -32,8 +33,11 @@ data class MatchPlayer(val id: Long, val name: String, val color: PlayerColor)
  */
 data class Standing(val player: MatchPlayer, val points: Int, val latestRound: Int, val isLeader: Boolean)
 
-/** [cells] holds the display text for each column; blank when no score is entered. */
-data class RoundRow(val number: Int, val cells: List<String>)
+/**
+ * [cells] holds the display text for each column; blank when no score is entered. [isDeletable] is true only for a
+ * round with no entries.
+ */
+data class RoundRow(val number: Int, val cells: List<String>, val isDeletable: Boolean)
 
 data class TotalCell(val points: Int, val isLeader: Boolean)
 
@@ -61,6 +65,13 @@ class MatchViewModel(private val repository: TrackerRepository, private val matc
 
     fun addRound() {
         repository.updateMatch(matchId) { it.withNewRound() }
+    }
+
+    /** Removes an empty round. Returns false and changes nothing when it has a score. */
+    fun deleteRound(round: Int): Boolean {
+        if (!currentMatch().canRemoveRound(round)) return false
+        repository.updateMatch(matchId) { it.withRoundRemoved(round) }
+        return true
     }
 
     /** Moves the player in column [from] to column [to], taking their scores along. */
@@ -110,7 +121,11 @@ class MatchViewModel(private val repository: TrackerRepository, private val matc
             title = data.game(match.gameId)?.name.orEmpty(),
             players = players,
             rounds = match.rounds.mapIndexed { index, scores ->
-                RoundRow(number = index + 1, cells = scores.map { it?.toString().orEmpty() })
+                RoundRow(
+                    number = index + 1,
+                    cells = scores.map { it?.toString().orEmpty() },
+                    isDeletable = match.canRemoveRound(index),
+                )
             },
             totals = totals.mapIndexed { column, points -> TotalCell(points, column in leaders) },
             standings = standings(data, match, match.rounds.size),

@@ -92,6 +92,33 @@ final class ScoreboardUITests: XCTestCase {
     }
 
     @MainActor
+    func testOnlyEmptyRoundsCanBeDeletedFromTheRoundNumber() throws {
+        startMatch(with: ["Ada", "Grace"])
+        // Round 1: Ada 4. Next after the last cell adds round 2, left empty. Round 3: Grace an explicit 0.
+        enterScores(["4", ""])
+        app.buttons["Add Round"].tap()
+        let lastCell = app.textFields["score-2-1"]
+        XCTAssertTrue(lastCell.waitForExistence(timeout: 5))
+        lastCell.tap()
+        app.typeText("0")
+        app.buttons["done-entry"].tap()
+
+        let deleteButton = app.buttons["Delete Round"]
+        for scored in ["1", "3"] {
+            app.staticTexts["round-label-\(scored)"].press(forDuration: 1)
+            XCTAssertFalse(deleteButton.waitForExistence(timeout: 1), "Round \(scored) has a score, so no menu")
+        }
+
+        app.staticTexts["round-label-2"].press(forDuration: 1)
+        XCTAssertTrue(deleteButton.waitForExistence(timeout: 2))
+        deleteButton.tap()
+
+        XCTAssertTrue(app.staticTexts["round-label-3"].waitForNonExistence(timeout: 2))
+        XCTAssertEqual(app.textFields["score-1-1"].value as? String, "0", "Round 3 moved up to round 2")
+        XCTAssertEqual(app.textFields["score-0-0"].value as? String, "4")
+    }
+
+    @MainActor
     func testWideMatchesScrollSidewaysWithHeadersAboveTheirColumns() throws {
         let names = ["Ada", "Grace", "Linus", "Margaret", "Alan", "Barbara", "Edsger"]
         startMatch(with: names)

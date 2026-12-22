@@ -156,7 +156,7 @@ struct MatchView: View {
                 ScrollView([.horizontal, .vertical]) {
                     VStack(alignment: .leading, spacing: spacing) {
                         ForEach(Array(state.rounds.enumerated()), id: \.offset) { roundIndex, round in
-                            row(label: "\(round.number)") {
+                            row(label: "\(round.number)", onDelete: round.isDeletable ? { deleteRound(roundIndex) } : nil) {
                                 // Keyed by player so a moved column's fields travel with it instead of swapping text.
                                 ForEach(Array(state.players.enumerated()), id: \.element.id) { column, player in
                                     scoreField(CellID(round: roundIndex, column: column), text: round.cells[column], player: player)
@@ -205,6 +205,21 @@ struct MatchView: View {
         // behind it.
         withAnimation(.snappy(duration: 0.25)) {
             viewModel.addRound()
+            refresh()
+        }
+    }
+
+    private func deleteRound(_ round: Int) {
+        withAnimation(.snappy(duration: 0.25)) {
+            guard viewModel.deleteRound(round: Int32(round)) else { return }
+            // Keep focus on the same cell as rows below the deleted one move up.
+            if let cell = focusedCell {
+                if cell.round == round {
+                    focusedCell = nil
+                } else if cell.round > round {
+                    focusedCell = CellID(round: cell.round - 1, column: cell.column)
+                }
+            }
             refresh()
         }
     }
@@ -342,12 +357,20 @@ struct MatchView: View {
         return drag.travel - CGFloat(column - drag.startColumn) * columnStep
     }
 
-    private func row(label: String, @ViewBuilder content: () -> some View) -> some View {
+    private func row(label: String, onDelete: (() -> Void)? = nil, @ViewBuilder content: () -> some View) -> some View {
         HStack(spacing: spacing) {
             Text(label)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-                .frame(width: roundLabelWidth)
+                .frame(width: roundLabelWidth, height: onDelete == nil ? nil : 44)
+                .contentShape(.rect)
+                .contextMenu {
+                    // Rows that can't be deleted get no menu at all: an empty menu isn't presented.
+                    if let onDelete {
+                        Button("Delete Round", systemImage: "trash", role: .destructive, action: onDelete)
+                    }
+                }
+                .accessibilityIdentifier("round-label-\(label)")
             content()
         }
         .padding(.horizontal, horizontalPadding)

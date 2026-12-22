@@ -36,6 +36,7 @@ Wherever players are listed for picking (new match, adding mid-match) or on the 
 - Cells use the number pad. A bar above it adds "−" (toggles the sign) and "Next", since the number pad has neither a minus nor a Return key, plus "Add Round" and "Done".
 - **Next moves focus to the next cell and the keyboard stays up.** No hide-and-reshow, no jumpiness. Order is left to right across a round, then the first player of the next round. Pressing Next in the last cell of the last round adds a new round. This is the most important interaction in the app; `iosApp/iosAppUITests/ScoreEntryUITests.swift` covers it.
 - "Add Round" adds an empty round manually; on the keyboard bar, focus stays in the current cell. "Done" dismisses the keyboard.
+- **Delete a round**: touch and hold its round number, then choose "Delete Round". Only offered for a round with no entries (an entered 0 counts as an entry), even if it's the only round; other round numbers show no menu. Later rounds move up a number, so a scoreboard limited to an earlier round resets to Total if a later round's scores were renumbered. No confirmation, since nothing is lost.
 
 ## Not yet supported
 

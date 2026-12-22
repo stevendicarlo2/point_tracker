@@ -96,6 +96,16 @@ data class Match(
 
     fun withNewRound(): Match = copy(rounds = rounds + listOf(emptyRound(playerIds.size)))
 
+    /** Whether [round] can be removed: it has no scores, not even 0. */
+    fun canRemoveRound(round: Int): Boolean =
+        round in rounds.indices && rounds[round].all { it == null }
+
+    /** Removes an empty round; later rounds move up a number. */
+    fun withRoundRemoved(round: Int): Match {
+        require(canRemoveRound(round)) { "Round $round can't be removed" }
+        return copy(rounds = rounds.filterIndexed { index, _ -> index != round })
+    }
+
     /** Moves the column at [from] so it ends up at index [to]; its scores move with it. */
     fun withPlayerMoved(from: Int, to: Int): Match {
         require(from in playerIds.indices) { "No column $from" }
