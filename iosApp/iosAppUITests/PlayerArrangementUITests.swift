@@ -102,6 +102,31 @@ final class PlayerArrangementUITests: XCTestCase {
         XCTAssertEqual(app.textFields["score-0-0"].value as? String, "4")
     }
 
+    @MainActor
+    func testTypingPartOfANameSuggestsPreviousPlayers() throws {
+        startMatch(typing: ["Margaret", "Grace"])
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.buttons["New Match"].tap()
+        let nameField = app.textFields["New player"]
+        nameField.tap()
+        nameField.typeText("ar")
+        let margaret = app.buttons["suggestion-Margaret"]
+        XCTAssertTrue(margaret.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["suggestion-Grace"].exists, "Only names containing the text")
+
+        margaret.tap()
+        XCTAssertEqual(nameField.value as? String, "New player", "The field clears")
+        XCTAssertFalse(margaret.exists, "A selected player isn't suggested")
+        nameField.typeText("gr")
+        app.buttons["suggestion-Grace"].tap()
+        app.buttons["remove-Grace"].tap()
+        XCTAssertFalse(app.buttons["remove-Grace"].exists, "The × takes Grace out of the match")
+        app.buttons["Start"].tap()
+        XCTAssertTrue(app.staticTexts["header-Margaret"].waitForExistence(timeout: 5))
+        XCTAssertEqual(headerOrder(), ["Margaret"])
+    }
+
     // MARK: - Helpers
 
     @MainActor

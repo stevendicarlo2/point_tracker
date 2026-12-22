@@ -99,4 +99,53 @@ class NewMatchViewModelTest {
         val match = repository.data.value.match(matchId)!!
         assertEquals(listOf("Linus", "Grace", "Ada"), match.playerIds.map { repository.data.value.player(it)?.name })
     }
+
+    @Test
+    fun typedNamesGetTheirColorRightAwayAndAreSavedWithIt() {
+        NewMatchViewModel(repository, gameId = 1).apply { addPlayer("Ada"); start() }
+        val viewModel = NewMatchViewModel(repository, gameId = 1)
+
+        viewModel.addPlayer("Grace")
+        viewModel.addPlayer("Linus")
+
+        val selected = viewModel.currentState.selectedPlayers
+        assertEquals(listOf(PlayerColor.forIndex(1), PlayerColor.forIndex(2)), selected.map { it.color }, "Ada already has color 0")
+
+        viewModel.togglePlayer(selected[0].key)
+        viewModel.start()
+        assertEquals(2, repository.data.value.playerNamed("Linus")?.colorIndex, "Kept even though Grace wasn't saved")
+    }
+
+    @Test
+    fun aNewPlayersColorIsSavedOnStartButASavedPlayersChangesRightAway() {
+        NewMatchViewModel(repository, gameId = 1).apply { addPlayer("Ada"); start() }
+        val viewModel = NewMatchViewModel(repository, gameId = 1)
+        viewModel.addPlayer("Ada")
+        viewModel.addPlayer("Grace")
+        val (ada, grace) = viewModel.currentState.selectedPlayers
+        val teal = PlayerColor(12, 200, 99)
+        val plum = PlayerColor(120, 40, 99)
+
+        viewModel.setPlayerColor(ada.key, teal)
+        viewModel.setPlayerColor(grace.key, plum)
+
+        assertEquals(listOf(teal, plum), viewModel.currentState.selectedPlayers.map { it.color })
+        assertEquals(listOf(teal), PlayersViewModel(repository).currentState.players.map { it.color }, "Grace isn't saved yet")
+
+        viewModel.start()
+        assertEquals(plum, PlayersViewModel(repository).currentState.players.single { it.name == "Grace" }.color)
+    }
+
+    @Test
+    fun suggestionsMatchAnyPartOfTheNameAndSkipSelectedPlayers() {
+        NewMatchViewModel(repository, gameId = 1).apply { addPlayer("Margaret"); addPlayer("Grace"); addPlayer("Alan"); start() }
+        val viewModel = NewMatchViewModel(repository, gameId = 1)
+
+        assertEquals(listOf("Alan", "Grace", "Margaret"), viewModel.suggestions("A").map { it.name })
+        assertEquals(listOf("Margaret"), viewModel.suggestions("gar").map { it.name })
+        assertEquals(emptyList(), viewModel.suggestions("  "))
+
+        viewModel.togglePlayer(viewModel.suggestions("gar").single().key)
+        assertEquals(emptyList(), viewModel.suggestions("gar"), "Already selected")
+    }
 }

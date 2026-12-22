@@ -26,9 +26,12 @@ data class Player(
 }
 
 /** The color used by the fewest [players], preferring the lowest index on ties, so colors spread out evenly. */
-fun leastUsedColor(players: List<Player>): Int {
+fun leastUsedColor(players: List<Player>): Int = leastUsedColorAmong(players.map { it.colorIndex })
+
+/** The least used of [colorIndices], as for [leastUsedColor]. */
+fun leastUsedColorAmong(colorIndices: List<Int>): Int {
     val counts = IntArray(PLAYER_COLOR_COUNT)
-    players.forEach { counts[it.colorIndex]++ }
+    colorIndices.forEach { counts[it]++ }
     return counts.indices.minBy { counts[it] }
 }
 
@@ -128,10 +131,13 @@ data class Match(
 /** Returns a copy with the element at [from] moved to index [to]. */
 fun <T> List<T>.moved(from: Int, to: Int): List<T> = toMutableList().apply { add(to, removeAt(from)) }
 
-/** How a player is chosen for a new match: someone who has played before, or a new name. */
+/**
+ * How a player is chosen for a new match: someone who has played before, or a new name. A new player is saved with
+ * [New.colorIndex] when given (otherwise the least used color) and [New.customColor] as their own color.
+ */
 sealed interface PlayerChoice {
     data class Existing(val playerId: Long) : PlayerChoice
-    data class New(val name: String) : PlayerChoice
+    data class New(val name: String, val colorIndex: Int? = null, val customColor: Int? = null) : PlayerChoice
 }
 
 /** Returns the trimmed name, or null when it is blank. Names are compared case-insensitively. */

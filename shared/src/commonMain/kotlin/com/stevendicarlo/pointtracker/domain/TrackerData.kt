@@ -113,11 +113,14 @@ data class TrackerData(
 /** The existing player for [choice], or a new (unsaved) player for an unknown name. Null when invalid. */
 private fun resolve(choice: PlayerChoice, players: List<Player>): Player? = when (choice) {
     is PlayerChoice.Existing -> players.find { it.id == choice.playerId }
-    is PlayerChoice.New -> normalizeName(choice.name)?.let { name ->
+    is PlayerChoice.New -> normalizeName(choice.name)?.takeIf { choice.hasValidColor }?.let { name ->
         players.find { it.name.equals(name, ignoreCase = true) }
-            ?: Player(nextId(players.map { it.id }), name, leastUsedColor(players))
+            ?: Player(nextId(players.map { it.id }), name, choice.colorIndex ?: leastUsedColor(players), choice.customColor)
     }
 }
+
+private val PlayerChoice.New.hasValidColor: Boolean
+    get() = (colorIndex == null || colorIndex in 0 until PLAYER_COLOR_COUNT) && (customColor == null || customColor in 0..0xFFFFFF)
 
 /** Adds [player] if new; either way they end up not deleted, since they are playing again. */
 private fun List<Player>.withActive(player: Player): List<Player> =

@@ -29,9 +29,24 @@ struct NewMatchView: View {
                 Section {
                     ForEach(state.selectedPlayers, id: \.key) { player in
                         HStack {
-                            PlayerColorDot(color: player.color)
+                            ColorPicker("Color for \(player.name)", selection: colorBinding(for: player), supportsOpacity: false)
+                                .labelsHidden()
+                                .accessibilityIdentifier("color-\(player.name)")
+                            // First for accessibility: List names the reorder handle after the row's first element.
                             Text(player.name)
+                                .accessibilitySortPriority(1)
+                            Spacer()
+                            Button("Remove \(player.name)", systemImage: "xmark.circle.fill") {
+                                toggle(player.key)
+                            }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("remove-\(player.name)")
+                            // Room between the × and the reorder handle.
+                            .padding(.trailing, 8)
                         }
+
                     }
                     .onMove { source, destination in
                         // SwiftUI's destination is an index before removal; the shared model wants the final index.
@@ -50,6 +65,26 @@ struct NewMatchView: View {
                             .disabled(newPlayerName.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                     .background(EnclosingScrollViewFinder(reference: listScrollView))
+                    // Keyed apart from the selected rows: a tapped suggestion becomes a selected row with the same player key,
+                    // and List would otherwise reuse the suggestion's row, which has no reorder handle.
+                    ForEach(viewModel.suggestions(query: newPlayerName), id: \.suggestionID) { option in
+                        Button {
+                            viewModel.togglePlayer(key: option.key)
+                            newPlayerName = ""
+                            refresh()
+                        } label: {
+                            HStack {
+                                PlayerColorDot(color: option.color)
+                                Text(option.name)
+                                Spacer()
+                                Image(systemName: "plus.circle")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .tint(.primary)
+                        .accessibilityLabel("Add \(option.name)")
+                        .accessibilityIdentifier("suggestion-\(option.name)")
+                    }
                 } header: {
                     Text("Players")
                 } footer: {
@@ -60,21 +95,19 @@ struct NewMatchView: View {
                     Section {
                         ForEach(state.options, id: \.key) { option in
                             Button {
-                                if let scrollGeometry { anchor = (scrollGeometry, pinningSpace) }
-                                viewModel.togglePlayer(key: option.key)
-                                refresh()
+                                toggle(option.key)
                             } label: {
                                 HStack {
                                     PlayerColorDot(color: option.color)
                                     Text(option.name)
-                                        .foregroundStyle(.primary)
                                     Spacer()
                                     if option.isSelected {
                                         Image(systemName: "checkmark")
-                                            .foregroundStyle(.tint)
+                                            .foregroundStyle(Color.accentColor)
                                     }
                                 }
                             }
+                            .tint(.primary)
                             .accessibilityAddTraits(option.isSelected ? .isSelected : [])
                         }
                     } header: {
@@ -86,7 +119,7 @@ struct NewMatchView: View {
                 }
             }
             // Always editing, so selected players show reorder handles without an Edit button. There is no onDelete:
-            // players are removed by unchecking them in the list below.
+            // players are removed with their × button or by unchecking them in the list below.
             .environment(\.editMode, .constant(.active))
             .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { _, geometry in
                 layOut(geometry)
@@ -155,7 +188,29 @@ struct NewMatchView: View {
         }
     }
 
+    /// Checks or unchecks a player, keeping the All Players list still.
+    private func toggle(_ key: String) {
+        if let scrollGeometry { anchor = (scrollGeometry, pinningSpace) }
+        viewModel.togglePlayer(key: key)
+        refresh()
+    }
+
+    private func colorBinding(for player: SelectedPlayer) -> Binding<Color> {
+        Binding(
+            get: { player.color.swiftUIColor },
+            set: { color in
+                guard let picked = PlayerColor(color) else { return }
+                viewModel.setPlayerColor(key: player.key, color: picked)
+                refresh()
+            }
+        )
+    }
+
     private func refresh() {
         state = viewModel.currentState
     }
+}
+
+private extension PlayerOption {
+    var suggestionID: String { "suggestion-\(key)" }
 }
