@@ -66,7 +66,7 @@ class TrackerDataTest {
     @Test
     fun newPlayersGetTheLeastUsedColor() {
         val existing = (0 until PLAYER_COLOR_COUNT).map { Player(it + 1L, "P$it", it) } +
-            listOf(Player(20, "Again0", 0), Player(21, "Again2", 2))
+            listOf(Player(100, "Again0", 0), Player(101, "Again2", 2))
         val data = TrackerData(games = listOf(Game(1, "Hearts")), players = existing)
 
         val match = data.startMatch(1, listOf(PlayerChoice.New("Ada"), PlayerChoice.New("Grace")), 0)!!

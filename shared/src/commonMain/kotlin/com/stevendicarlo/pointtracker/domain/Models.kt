@@ -4,7 +4,7 @@ package com.stevendicarlo.pointtracker.domain
 data class Game(val id: Long, val name: String)
 
 /** Number of distinct player colors. A player's [Player.colorIndex] picks one; presentation maps it to a real color. */
-const val PLAYER_COLOR_COUNT = 10
+const val PLAYER_COLOR_COUNT = 50
 
 /**
  * Players are identified by [id]; matches refer to them by id, so renaming keeps their history.
