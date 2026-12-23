@@ -138,7 +138,7 @@ struct MatchView: View {
         }
         .sheet(isPresented: $isAddingPlayer) {
             AddPlayerSheet(
-                players: state.addablePlayers,
+                state: state,
                 onAddExisting: { viewModel.addExistingPlayer(playerId: $0) },
                 onAddNew: { viewModel.addPlayer(name: $0) }
             )

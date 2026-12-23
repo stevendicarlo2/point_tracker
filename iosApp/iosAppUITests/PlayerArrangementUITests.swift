@@ -94,12 +94,70 @@ final class PlayerArrangementUITests: XCTestCase {
         app.buttons["Add Player"].tap()
         let nameField = app.textFields["New player"]
         nameField.tap()
+        nameField.typeText("Ada\n")
+        XCTAssertTrue(app.staticTexts["That player is already in this match."].exists)
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "A duplicate leaves the field ready to edit")
+        nameField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3))
         nameField.typeText("Margaret\n")
 
         XCTAssertTrue(app.staticTexts["header-Margaret"].waitForExistence(timeout: 5))
         XCTAssertEqual(headerOrder(), ["Ada", "Grace", "Margaret"])
         XCTAssertEqual(app.textFields["score-0-2"].value as? String, "")
         XCTAssertEqual(app.textFields["score-0-0"].value as? String, "4")
+    }
+
+    @MainActor
+    func testMidMatchPickerSearchesAndSuggestsPreviousPlayers() {
+        startMatch(typing: ["Margaret", "Grace", "Linus"])
+        app.navigationBars.buttons.firstMatch.tap()
+        startMatch(typing: ["Ada"])
+
+        app.buttons["Add Player"].tap()
+        let search = app.textFields["Search players"]
+        search.tap()
+        search.typeText("in")
+        XCTAssertTrue(app.buttons["Linus"].isHittable)
+        XCTAssertFalse(app.buttons["Grace"].exists)
+        app.buttons["Linus"].tap()
+        XCTAssertTrue(app.staticTexts["header-Linus"].waitForExistence(timeout: 5))
+
+        app.buttons["Add Player"].tap()
+        XCTAssertFalse(app.buttons["Linus"].exists, "A player already in the match isn't offered")
+        let name = app.textFields["New player"]
+        name.tap()
+        name.typeText("AR")
+        let suggestion = app.buttons["suggestion-Margaret"]
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["suggestion-Grace"].exists)
+        suggestion.tap()
+        XCTAssertTrue(app.staticTexts["header-Margaret"].waitForExistence(timeout: 5))
+        XCTAssertEqual(headerOrder(), ["Ada", "Linus", "Margaret"])
+    }
+
+    @MainActor
+    func testNameEntryKeepsTheKeyboardUpForSuccessivePlayers() {
+        app.buttons["New Match"].tap()
+        let nameField = app.textFields["New player"]
+        let keyboard = app.keyboards.firstMatch
+        nameField.tap()
+        nameField.typeText("Ada")
+        let done = keyboard.buttons.matching(NSPredicate(format: "label ==[c] 'Done'")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        if done.isHittable {
+            done.tap()
+        } else {
+            nameField.typeText("\n")
+        }
+        XCTAssertTrue(keyboard.exists)
+        XCTAssertTrue(app.buttons["remove-Ada"].exists)
+
+        nameField.typeText("Grace")
+        app.buttons["Add"].tap()
+        XCTAssertTrue(keyboard.exists)
+        XCTAssertTrue(app.buttons["remove-Grace"].exists)
+
+        nameField.typeText("\n")
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
     }
 
     @MainActor

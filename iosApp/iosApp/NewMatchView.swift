@@ -7,6 +7,7 @@ struct NewMatchView: View {
     @State private var state: NewMatchState
     @State private var newPlayerName = ""
     @State private var searchText = ""
+    @State private var startFailed = false
     @Environment(\.dismiss) private var dismiss
 
     @State private var listScrollView = ScrollViewReference()
@@ -54,32 +55,16 @@ struct NewMatchView: View {
                         viewModel.movePlayer(from: Int32(from), to: Int32(destination > from ? destination - 1 : destination))
                         refresh()
                     }
-                    HStack {
-                        PlayerNameField(placeholder: "New player", text: $newPlayerName, onSubmit: addPlayer)
-                        Button("Add", action: addPlayer)
-                            .fontWeight(.semibold)
-                            .disabled(newPlayerName.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                    .background(EnclosingScrollViewFinder(reference: listScrollView))
+                    PlayerNameEntry(name: $newPlayerName, onAdd: addPlayer)
+                        .background(EnclosingScrollViewFinder(reference: listScrollView))
                     // Keyed apart from the selected rows: a tapped suggestion becomes a selected row with the same player key,
                     // and List would otherwise reuse the suggestion's row, which has no reorder handle.
                     ForEach(viewModel.suggestions(query: newPlayerName), id: \.suggestionID) { option in
-                        Button {
+                        PlayerPickerRow(name: option.name, color: option.color, isSuggestion: true) {
                             viewModel.togglePlayer(key: option.key)
                             newPlayerName = ""
                             refresh()
-                        } label: {
-                            HStack {
-                                PlayerColorDot(color: option.color)
-                                Text(option.name)
-                                Spacer()
-                                Image(systemName: "plus.circle")
-                                    .foregroundStyle(.secondary)
-                            }
                         }
-                        .tint(.primary)
-                        .accessibilityLabel("Add \(option.name)")
-                        .accessibilityIdentifier("suggestion-\(option.name)")
                     }
                 } header: {
                     Text("Players")
@@ -87,34 +72,13 @@ struct NewMatchView: View {
 
                 if !state.options.isEmpty {
                     Section {
-                        HStack {
-                            Image(systemName: "magnifyingglass")
-                                .foregroundStyle(.secondary)
-                            TextField("Search players", text: $searchText)
-                                .autocorrectionDisabled()
-                                .submitLabel(.search)
-                        }
                         let shownOptions = viewModel.optionsMatching(query: searchText)
-                        if shownOptions.isEmpty {
-                            Text("No players match \"\(searchText.trimmingCharacters(in: .whitespaces))\"")
-                                .foregroundStyle(.secondary)
-                        }
-                        ForEach(shownOptions, id: \.key) { option in
-                            Button {
-                                toggle(option.key)
-                            } label: {
-                                HStack {
-                                    PlayerColorDot(color: option.color)
-                                    Text(option.name)
-                                    Spacer()
-                                    if option.isSelected {
-                                        Image(systemName: "checkmark")
-                                            .foregroundStyle(Color.accentColor)
-                                    }
+                        PlayerSearchRows(query: $searchText, hasMatches: !shownOptions.isEmpty) {
+                            ForEach(shownOptions, id: \.key) { option in
+                                PlayerPickerRow(name: option.name, color: option.color, isSelected: option.isSelected) {
+                                    toggle(option.key)
                                 }
                             }
-                            .tint(.primary)
-                            .accessibilityAddTraits(option.isSelected ? .isSelected : [])
                         }
                     } header: {
                         VStack(alignment: .leading, spacing: 0) {
@@ -143,11 +107,18 @@ struct NewMatchView: View {
                     Button("Start") {
                         if let matchId = viewModel.start() {
                             onStarted(matchId.int64Value)
+                        } else {
+                            startFailed = true
                         }
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(!state.canStart)
                 }
+            }
+            .alert("Couldn't Start Match", isPresented: $startFailed) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("This game or the selected players may no longer be available.")
             }
         }
     }

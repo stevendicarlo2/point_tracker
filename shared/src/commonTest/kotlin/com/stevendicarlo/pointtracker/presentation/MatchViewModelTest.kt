@@ -136,6 +136,19 @@ class MatchViewModelTest {
     }
 
     @Test
+    fun midMatchSearchAndSuggestionsOnlyOfferEligiblePlayers() {
+        listOf("Zara", "Mara", "Arlo", "Harper", "Oscar", "Darcy", "Archie").forEach { repository.addPlayer(it) }
+        repository.startMatch(1, listOf(PlayerChoice.New("Zara")))
+        val archie = repository.data.value.players.single { it.name == "Archie" }
+        repository.setPlayerDeleted(archie.id, deleted = true)
+
+        assertEquals(listOf("Zara", "Arlo", "Darcy", "Harper", "Mara", "Oscar"), state.addablePlayersMatching(" AR ").map { it.name })
+        assertEquals(listOf("Zara", "Arlo", "Darcy", "Harper", "Mara"), state.addablePlayerSuggestions("ar").map { it.name })
+        assertEquals(emptyList(), state.addablePlayerSuggestions("  "))
+        assertEquals(emptyList(), state.addablePlayersMatching("ada"))
+    }
+
+    @Test
     fun addingSomeoneAlreadyPlayingOrABlankNameIsRejected() {
         assertFalse(viewModel.addPlayer("ada"))
         assertFalse(viewModel.addPlayer("  "))

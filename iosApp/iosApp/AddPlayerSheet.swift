@@ -3,30 +3,26 @@ import SwiftUI
 
 /// Adds one player to a match in progress: pick a previous player or type a new name.
 struct AddPlayerSheet: View {
-    let players: [MatchPlayer]
-    /// Each returns false when the player could not be added (blank, or already playing).
+    let state: MatchState
+    /// Each returns false when the player could not be added.
     let onAddExisting: (Int64) -> Bool
     let onAddNew: (String) -> Bool
 
     @State private var name = ""
+    @State private var searchText = ""
     @State private var isAlreadyPlaying = false
-    @FocusState private var isNameFieldFocused: Bool
+    @State private var addFailed = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    HStack {
-                        TextField("New player", text: $name)
-                            .focused($isNameFieldFocused)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.words)
-                            .submitLabel(.done)
-                            .onSubmit(addNew)
-                        Button("Add", action: addNew)
-                            .buttonStyle(.borderedProminent)
-                            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    PlayerNameEntry(name: $name, onAdd: addNew)
+                    ForEach(state.addablePlayerSuggestions(query: name), id: \.id) { player in
+                        PlayerPickerRow(name: player.name, color: player.color, isSuggestion: true) {
+                            addExisting(player)
+                        }
                     }
                 } footer: {
                     if isAlreadyPlaying {
@@ -37,18 +33,15 @@ struct AddPlayerSheet: View {
                     }
                 }
 
-                if !players.isEmpty {
+                if !state.addablePlayers.isEmpty {
                     Section("Previous Players") {
-                        ForEach(players, id: \.id) { player in
-                            Button {
-                                if onAddExisting(player.id) { dismiss() }
-                            } label: {
-                                HStack {
-                                    PlayerColorDot(color: player.color)
-                                    Text(player.name)
+                        let shownPlayers = state.addablePlayersMatching(query: searchText)
+                        PlayerSearchRows(query: $searchText, hasMatches: !shownPlayers.isEmpty) {
+                            ForEach(shownPlayers, id: \.id) { player in
+                                PlayerPickerRow(name: player.name, color: player.color) {
+                                    addExisting(player)
                                 }
                             }
-                            .foregroundStyle(.primary)
                         }
                     }
                 }
@@ -61,8 +54,21 @@ struct AddPlayerSheet: View {
                 }
             }
             .onChange(of: name) { isAlreadyPlaying = false }
+            .alert("Couldn't Add Player", isPresented: $addFailed) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("This player or match may no longer be available.")
+            }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private func addExisting(_ player: MatchPlayer) {
+        if onAddExisting(player.id) {
+            dismiss()
+        } else {
+            addFailed = true
+        }
     }
 
     private func addNew() {
@@ -70,7 +76,6 @@ struct AddPlayerSheet: View {
             dismiss()
         } else if !name.trimmingCharacters(in: .whitespaces).isEmpty {
             isAlreadyPlaying = true
-            isNameFieldFocused = true
         }
     }
 }

@@ -23,7 +23,13 @@ data class MatchState(
     val standings: List<Standing>,
     val addablePlayers: List<MatchPlayer>,
     val enteredScoresKey: String,
-)
+) {
+    fun addablePlayersMatching(query: String): List<MatchPlayer> =
+        addablePlayers.matchingNames(query, MatchPlayer::name)
+
+    fun addablePlayerSuggestions(query: String): List<MatchPlayer> =
+        addablePlayers.suggestedNames(query, MatchPlayer::name)
+}
 
 data class MatchPlayer(val id: Long, val name: String, val color: PlayerColor)
 

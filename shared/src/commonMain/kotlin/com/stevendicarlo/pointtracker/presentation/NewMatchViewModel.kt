@@ -100,15 +100,12 @@ class NewMatchViewModel(private val repository: TrackerRepository, private val g
      * Players to suggest while typing [query]: options whose name contains it, ignoring case, that aren't selected
      * yet, in the same order as [NewMatchState.options]. Empty for a blank query.
      */
-    fun suggestions(query: String): List<PlayerOption> {
-        val text = query.trim().takeIf { it.isNotEmpty() } ?: return emptyList()
-        return currentState.options
-            .filter { !it.isSelected && nameMatches(it.name, text) }
-            .take(MAX_SUGGESTIONS)
-    }
+    fun suggestions(query: String): List<PlayerOption> =
+        currentState.options.filterNot { it.isSelected }.suggestedNames(query, PlayerOption::name)
 
     /** [NewMatchState.options] whose names contain [query], ignoring case; all of them for a blank query. */
-    fun optionsMatching(query: String): List<PlayerOption> = currentState.options.filter { nameMatches(it.name, query) }
+    fun optionsMatching(query: String): List<PlayerOption> =
+        currentState.options.matchingNames(query, PlayerOption::name)
 
     /** Saves the match and any new players. Returns the match id, or null when no players are selected. */
     fun start(): Long? {
@@ -149,10 +146,6 @@ class NewMatchViewModel(private val repository: TrackerRepository, private val g
     private fun TrackerData.describe(choice: PlayerChoice): Pair<String, PlayerColor>? = when (choice) {
         is PlayerChoice.Existing -> player(choice.playerId)?.let { it.name to it.displayColor }
         is PlayerChoice.New -> choice.name to (choice.customColor?.let(PlayerColor::fromRgb) ?: PlayerColor.forIndex(choice.colorIndex ?: 0))
-    }
-
-    private companion object {
-        const val MAX_SUGGESTIONS = 5
     }
 }
 
