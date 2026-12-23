@@ -39,7 +39,7 @@ struct MatchView: View {
     @State private var viewportFrame: CGRect = .zero
     @State private var gridScrollView = ScrollViewReference()
     @State private var autoScroll: Task<Void, Never>?
-    /// The grid's horizontal scroll offset, mirrored by the header and totals rows so they stay in line with their columns.
+    /// The grid's horizontal scroll offset, mirrored by the header to keep it aligned with the columns.
     @State private var scrollX: CGFloat = 0
 
     private let roundLabelWidth: CGFloat = 28
@@ -164,13 +164,21 @@ struct MatchView: View {
                                 }
                             }
                         }
+                        Divider()
+                        totalsRow
+                        if focusedCell == nil {
+                            Button("Add Round", systemImage: "plus", action: addRound)
+                                .frame(width: viewportWidth)
+                                .offset(x: scrollX)
+                                .accessibilityIdentifier("add-round-grid")
+                        }
                     }
                     .padding(.vertical, spacing)
                     .frame(minWidth: viewportWidth, alignment: .leading)
                     .background(EnclosingScrollViewFinder(reference: gridScrollView))
                 }
                 .defaultScrollAnchor(.topLeading)
-                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .scrollBounceBehavior(.basedOnSize)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { viewportFrame = $0 }
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x + $0.contentInsets.leading } action: { _, x in
                     scrollX = x
@@ -181,20 +189,6 @@ struct MatchView: View {
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
                     scroll(proxy, to: focusedCell)
                 }
-            }
-
-            // Pinned under the scroll view so totals and Add Round are always on screen. While entering scores,
-            // Add Round is on the keyboard bar instead.
-            Divider()
-            totalsRow
-                .fixedSize(horizontal: true, vertical: false)
-                .offset(x: -scrollX)
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, spacing)
-                .clipped()
-            if focusedCell == nil {
-                Button("Add Round", systemImage: "plus", action: addRound)
-                    .padding(.bottom, spacing)
             }
         }
     }

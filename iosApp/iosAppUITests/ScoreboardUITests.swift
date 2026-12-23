@@ -75,7 +75,7 @@ final class ScoreboardUITests: XCTestCase {
 
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(app.textFields["score-0-0"].waitForExistence(timeout: 5))
-        app.buttons["Add Round"].tap()
+        app.buttons["add-round-grid"].tap()
         XCUIDevice.shared.orientation = .landscapeLeft
         XCTAssertTrue(dial.waitForExistence(timeout: 5))
         XCTAssertEqual(dial.value as? String, "1", "Kept after turning back, and adding an empty round isn't a score change")
@@ -96,7 +96,7 @@ final class ScoreboardUITests: XCTestCase {
         startMatch(with: ["Ada", "Grace"])
         // Round 1: Ada 4. Next after the last cell adds round 2, left empty. Round 3: Grace an explicit 0.
         enterScores(["4", ""])
-        app.buttons["Add Round"].tap()
+        app.buttons["add-round-grid"].tap()
         let lastCell = app.textFields["score-2-1"]
         XCTAssertTrue(lastCell.waitForExistence(timeout: 5))
         lastCell.tap()
@@ -156,14 +156,26 @@ final class ScoreboardUITests: XCTestCase {
     }
 
     @MainActor
-    func testTotalsAndAddRoundStayOnScreenWhenRoundsOverflow() throws {
+    func testTotalsAndAddRoundFollowTheLastRow() throws {
         startMatch(with: ["Ada", "Grace"])
-        let addRound = app.buttons["Add Round"]
-        for _ in 0..<14 { addRound.tap() }
+        let addRound = app.buttons["add-round-grid"]
+        let totals = app.staticTexts["Σ"]
+        let firstScore = app.textFields["score-0-0"]
+        XCTAssertLessThan(totals.frame.minY - firstScore.frame.maxY, 44, "Totals sit just below a short grid")
+        XCTAssertGreaterThan(addRound.frame.minY, totals.frame.minY)
 
-        XCTAssertFalse(app.textFields["score-14-0"].isHittable, "Enough rounds to scroll")
-        XCTAssertTrue(addRound.isHittable)
-        XCTAssertTrue(app.staticTexts["Σ"].isHittable)
+        firstScore.tap()
+        for _ in 0..<24 { app.buttons["add-round-entry"].tap() }
+        app.buttons["done-entry"].tap()
+        XCTAssertFalse(totals.isHittable, "The footer scrolls with an overflowing grid")
+        let lowerGutter = app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.82))
+        let upperGutter = app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.24))
+        for _ in 0..<4 where !addRound.isHittable {
+            lowerGutter.press(forDuration: 0.05, thenDragTo: upperGutter)
+        }
+        XCTAssertTrue(addRound.isHittable, "Add Round at \(addRound.frame), totals at \(totals.frame)")
+        XCTAssertTrue(totals.isHittable)
+        XCTAssertGreaterThan(totals.frame.minY, app.textFields["score-24-0"].frame.minY)
     }
 
     // MARK: - Helpers

@@ -59,7 +59,7 @@ final class ScoreEntryUITests: XCTestCase {
         assertFocused(app.textFields["score-1-1"])
 
         app.buttons["done-entry"].tap()
-        XCTAssertTrue(app.buttons["Add Round"].waitForExistence(timeout: 5), "Add Round returns under the totals")
+        XCTAssertTrue(app.buttons["add-round-grid"].waitForExistence(timeout: 5), "Add Round returns under the totals")
         XCTAssertFalse(app.keyboards.element.exists)
     }
 
