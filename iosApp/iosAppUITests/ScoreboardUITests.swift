@@ -15,7 +15,7 @@ final class ScoreboardUITests: XCTestCase {
         app.buttons["Add Game"].tap()
         app.alerts.textFields.firstMatch.typeText("Hearts")
         app.alerts.buttons["Add"].tap()
-        app.staticTexts["Hearts"].tap()
+        XCTAssertTrue(app.buttons["New Match"].waitForExistence(timeout: 5))
     }
 
     @MainActor

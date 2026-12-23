@@ -15,7 +15,7 @@ final class ScoreEntryUITests: XCTestCase {
         app.buttons["Add Game"].tap()
         app.alerts.textFields.firstMatch.typeText(gameName)
         app.alerts.buttons["Add"].tap()
-        app.staticTexts[gameName].tap()
+        XCTAssertTrue(app.buttons["New Match"].waitForExistence(timeout: 5))
 
         app.buttons["New Match"].tap()
         let nameField = app.textFields["New player"]

@@ -15,7 +15,7 @@ struct RootView: View {
         TabView {
             Tab("Games", systemImage: "dice") {
                 NavigationStack(path: $path) {
-                    GamesView(repository: repository)
+                    GamesView(repository: repository) { path.append(.game($0)) }
                         .navigationDestination(for: Route.self) { route in
                             switch route {
                             case .game(let gameId):

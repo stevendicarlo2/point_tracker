@@ -17,8 +17,8 @@ class GamesViewModel(private val repository: TrackerRepository) {
     val currentState: GamesState
         get() = toState(repository.data.value)
 
-    /** Returns false when the name is blank or another game already uses it. */
-    fun addGame(name: String): Boolean = repository.addGame(name) != null
+    /** Returns the new game's ID, or null when the name is blank or already used. */
+    fun addGame(name: String): Long? = repository.addGame(name)?.id
 
     private fun toState(data: TrackerData) = GamesState(
         games = data.games

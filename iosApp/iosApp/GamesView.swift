@@ -3,14 +3,16 @@ import SwiftUI
 
 struct GamesView: View {
     private let viewModel: GamesViewModel
+    private let onAdded: (Int64) -> Void
     @State private var state: GamesState
     @State private var isAddingGame = false
     @State private var newGameName = ""
     @State private var addGameFailed = false
 
-    init(repository: TrackerRepository) {
+    init(repository: TrackerRepository, onAdded: @escaping (Int64) -> Void) {
         let viewModel = GamesViewModel(repository: repository)
         self.viewModel = viewModel
+        self.onAdded = onAdded
         _state = State(initialValue: viewModel.currentState)
     }
 
@@ -44,7 +46,11 @@ struct GamesView: View {
         .alert("New Game", isPresented: $isAddingGame) {
             TextField("Name", text: $newGameName)
             Button("Add") {
-                addGameFailed = !viewModel.addGame(name: newGameName)
+                if let gameId = viewModel.addGame(name: newGameName) {
+                    onAdded(gameId.int64Value)
+                } else {
+                    addGameFailed = true
+                }
             }
             .keyboardShortcut(.defaultAction)
             Button("Cancel", role: .cancel) {}
