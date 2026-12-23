@@ -1,9 +1,13 @@
 package com.stevendicarlo.pointtracker.data
 
+import com.stevendicarlo.pointtracker.domain.PlayerChoice
 import com.stevendicarlo.pointtracker.domain.TrackerData
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class FakeTrackerStore(
     var saved: TrackerData? = null,
@@ -33,6 +37,53 @@ class TrackerRepositoryTest {
         assertEquals(repository.data.value, store.saved)
         assertEquals(listOf("Hearts"), store.saved?.games?.map { it.name })
         assertNull(repository.storageProblem.value)
+    }
+
+    @Test
+    fun deletingAGameSavesOneSnapshotWithoutItsMatchesAndKeepsPlayers() {
+        val store = FakeTrackerStore()
+        val repository = TrackerRepository(store, clock = { 0 })
+        val hearts = assertNotNull(repository.addGame("Hearts")).id
+        val spades = assertNotNull(repository.addGame("Spades")).id
+        assertNotNull(repository.startMatch(hearts, listOf(PlayerChoice.New("Ada"))))
+        assertNotNull(repository.startMatch(hearts, listOf(PlayerChoice.New("Grace"))))
+        val retained = assertNotNull(repository.startMatch(spades, listOf(PlayerChoice.New("Ada"))))
+        val players = repository.data.value.players
+        val savesBeforeDelete = store.saveCount
+
+        assertTrue(repository.deleteGame(hearts))
+        assertFalse(repository.deleteGame(hearts))
+
+        val reloaded = TrackerRepository(store, clock = { 0 }).data.value
+        assertEquals(savesBeforeDelete + 1, store.saveCount)
+        assertEquals(repository.data.value, reloaded)
+        assertEquals(listOf(spades), reloaded.games.map { it.id })
+        assertEquals(listOf(retained), reloaded.matches)
+        assertEquals(players, reloaded.players)
+        assertEquals(mapOf(retained.playerIds.single() to 1), reloaded.matchCounts())
+    }
+
+    @Test
+    fun deletingAMatchOnlyRemovesThatMatchFromItsGame() {
+        val store = FakeTrackerStore()
+        val repository = TrackerRepository(store, clock = { 0 })
+        val hearts = assertNotNull(repository.addGame("Hearts")).id
+        val spades = assertNotNull(repository.addGame("Spades")).id
+        val players = listOf(PlayerChoice.New("Ada"))
+        val removed = assertNotNull(repository.startMatch(hearts, players))
+        val retained = assertNotNull(repository.startMatch(hearts, players))
+        val unrelated = assertNotNull(repository.startMatch(spades, players))
+        val before = repository.data.value
+        val savesBeforeDelete = store.saveCount
+
+        assertFalse(repository.deleteMatch(spades, removed.id))
+        assertEquals(before, repository.data.value)
+        assertTrue(repository.deleteMatch(hearts, removed.id))
+        assertFalse(repository.deleteMatch(hearts, removed.id))
+
+        assertEquals(savesBeforeDelete + 1, store.saveCount)
+        assertEquals(before.copy(matches = listOf(retained, unrelated)), repository.data.value)
+        assertEquals(repository.data.value, store.saved)
     }
 
     @Test

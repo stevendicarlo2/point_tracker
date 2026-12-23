@@ -57,6 +57,8 @@ private data class StoredData(
     val games: List<StoredGame>,
     val players: List<StoredPlayer>,
     val matches: List<StoredMatch>,
+    val nextGameId: Long? = null,
+    val nextMatchId: Long? = null,
 ) {
     fun toDomain(): TrackerData {
         require(version == CURRENT_VERSION) { "Unsupported data version $version" }
@@ -73,6 +75,8 @@ private data class StoredData(
                 )
             },
             matches = matches.map { Match(it.id, it.gameId, it.createdAtEpochMillis, it.playerIds, it.rounds) },
+            nextGameId = nextGameId ?: ((games.maxOfOrNull { it.id } ?: 0) + 1),
+            nextMatchId = nextMatchId ?: ((matches.maxOfOrNull { it.id } ?: 0) + 1),
         )
     }
 
@@ -82,6 +86,8 @@ private data class StoredData(
             games = data.games.map { StoredGame(it.id, it.name) },
             players = data.players.map { StoredPlayer(it.id, it.name, it.colorIndex, it.customColor, it.isDeleted) },
             matches = data.matches.map { StoredMatch(it.id, it.gameId, it.createdAtEpochMillis, it.playerIds, it.rounds) },
+            nextGameId = data.nextGameId,
+            nextMatchId = data.nextMatchId,
         )
     }
 }

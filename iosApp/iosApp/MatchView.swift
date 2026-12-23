@@ -28,7 +28,7 @@ private struct CellAnchor: Hashable {
 struct MatchView: View {
     private let viewModel: MatchViewModel
     private let onStartRematch: (Int64) -> Void
-    @State private var state: MatchState
+    @State private var state: MatchState?
     @State private var focusedCell: CellID?
     @State private var columnDrag: ColumnDrag?
     @State private var isAddingPlayer = false
@@ -61,6 +61,21 @@ struct MatchView: View {
     }
 
     var body: some View {
+        Group {
+            if let state {
+                matchContent(state)
+            } else {
+                ContentUnavailableView("Match Deleted", systemImage: "list.number")
+            }
+        }
+        .task {
+            for await newState in viewModel.state {
+                state = newState
+            }
+        }
+    }
+
+    private func matchContent(_ state: MatchState) -> some View {
         // GeometryReader takes the space offered by its parent, so content can never feed back into the orientation.
         GeometryReader { proxy in
             Group {
@@ -73,7 +88,7 @@ struct MatchView: View {
                         viewModel.standingsThrough(roundCount: Int32($0))
                     }
                 } else {
-                    grid
+                    grid(state)
                 }
             }
             .onChange(of: isFullScreenLandscape(proxy), initial: true) { _, landscape in isLandscape = landscape }
@@ -112,8 +127,12 @@ struct MatchView: View {
             }
         }
         .alert("Start a New Match?", isPresented: $isConfirmingRematch) {
-            Button("Start New Match") { onStartRematch(viewModel.startRematch()) }
-                .keyboardShortcut(.defaultAction)
+            Button("Start New Match") {
+                if let matchId = viewModel.startRematch() {
+                    onStartRematch(matchId.int64Value)
+                }
+            }
+            .keyboardShortcut(.defaultAction)
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Start a new match with the same players? This match and its scores will stay in your history.")
@@ -126,11 +145,6 @@ struct MatchView: View {
             )
         }
         .gridHaptics(draggedPlayer: columnDrag?.playerId, playerIds: state.players.map(\.id), roundCount: state.rounds.count)
-        .task {
-            for await newState in viewModel.state {
-                state = newState
-            }
-        }
     }
 
     /// Compares the full screen, safe areas included, so the keyboard shrinking the view never counts as landscape.
@@ -141,7 +155,7 @@ struct MatchView: View {
 
     /// Columns share the screen width, but never get narrower than `minColumnWidth`; then the grid scrolls sideways.
     private var columnWidth: CGFloat {
-        let count = CGFloat(max(state.players.count, 1))
+        let count = CGFloat(max(state?.players.count ?? 0, 1))
         let available = viewportWidth - 2 * horizontalPadding - roundLabelWidth - spacing * count
         return max(minColumnWidth, (available / count).rounded(.down))
     }
@@ -150,7 +164,7 @@ struct MatchView: View {
 
     private var viewportWidth: CGFloat { viewportFrame.width }
 
-    private var grid: some View {
+    private func grid(_ state: MatchState) -> some View {
         VStack(spacing: 0) {
             // Outside the scroll view so it stays at the top; offset to follow the grid sideways.
             row(label: "") {
@@ -181,7 +195,7 @@ struct MatchView: View {
                             }
                         }
                         Divider()
-                        totalsRow
+                        totalsRow(state)
                         if focusedCell == nil {
                             Button("Add Round", systemImage: "plus", action: addRound)
                                 .frame(width: viewportWidth)
@@ -233,7 +247,7 @@ struct MatchView: View {
         }
     }
 
-    private var totalsRow: some View {
+    private func totalsRow(_ state: MatchState) -> some View {
         row(label: "Σ") {
             ForEach(Array(state.players.enumerated()), id: \.element.id) { column, player in
                 let total = state.totals[column]
@@ -295,7 +309,7 @@ struct MatchView: View {
     }
 
     private func updateColumnDrag(player: MatchPlayer, translation: CGFloat, fingerX: CGFloat) {
-        guard let column = state.players.firstIndex(where: { $0.id == player.id }) else { return }
+        guard let column = state?.players.firstIndex(where: { $0.id == player.id }) else { return }
         if columnDrag == nil {
             // Leave score entry first: focus is tracked by position, which a column move would invalidate.
             focusedCell = nil
@@ -347,7 +361,7 @@ struct MatchView: View {
 
     /// Moves the dragged player to whichever column slot their header has travelled to.
     private func moveDraggedColumnUnderFinger() {
-        guard let drag = columnDrag, columnStep > 0,
+        guard let state, let drag = columnDrag, columnStep > 0,
               let column = state.players.firstIndex(where: { $0.id == drag.playerId }) else { return }
         let target = min(max(drag.startColumn + Int((drag.travel / columnStep).rounded()), 0), state.players.count - 1)
         if target != column {
@@ -362,7 +376,7 @@ struct MatchView: View {
     /// Nil when this player's column is not being dragged.
     private func dragOffset(for player: MatchPlayer) -> CGFloat? {
         guard let drag = columnDrag, drag.playerId == player.id,
-              let column = state.players.firstIndex(where: { $0.id == player.id }) else { return nil }
+              let column = state?.players.firstIndex(where: { $0.id == player.id }) else { return nil }
         return drag.travel - CGFloat(column - drag.startColumn) * columnStep
     }
 
@@ -399,7 +413,7 @@ struct MatchView: View {
             },
             onAddRound: addRound,
             onReturn: {
-                let next = viewModel.advance(round: Int32(cell.round), column: Int32(cell.column))
+                guard let next = viewModel.advance(round: Int32(cell.round), column: Int32(cell.column)) else { return }
                 refresh()
                 focusedCell = CellID(round: Int(next.round), column: Int(next.column))
             }
@@ -415,7 +429,7 @@ struct MatchView: View {
 
     /// Scrolls just enough, in both directions, to reveal the focused cell.
     private func scroll(_ proxy: ScrollViewProxy, to cell: CellID?) {
-        guard let cell, state.players.indices.contains(cell.column) else { return }
+        guard let state, let cell, state.players.indices.contains(cell.column) else { return }
         withAnimation { proxy.scrollTo(CellAnchor(round: cell.round, playerId: state.players[cell.column].id)) }
     }
 

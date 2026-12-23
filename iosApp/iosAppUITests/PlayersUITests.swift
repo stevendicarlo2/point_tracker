@@ -47,6 +47,12 @@ final class PlayersUITests: XCTestCase {
 
         app.buttons["rename-Linus"].swipeLeft()
         app.buttons["Delete"].tap()
+        let deletePlayer = app.alerts["Delete Player?"]
+        deletePlayer.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["rename-Linus"].exists)
+        app.buttons["rename-Linus"].swipeLeft()
+        app.buttons["Delete"].tap()
+        deletePlayer.buttons["Delete"].tap()
         XCTAssertFalse(app.buttons["rename-Linus"].exists)
         app.buttons["Deleted Players (1)"].tap()
         XCTAssertTrue(app.buttons["restore-Linus"].waitForExistence(timeout: 5))
@@ -104,6 +110,122 @@ final class PlayersUITests: XCTestCase {
         alert.textFields.firstMatch.typeText("Grace")
         alert.buttons["Cancel"].tap()
         XCTAssertFalse(app.buttons["rename-Grace"].exists)
+    }
+
+    @MainActor
+    func testEditModeCanDeleteTheLastPlayerAndExit() {
+        app.tabBars.buttons["Players"].tap()
+        app.navigationBars.buttons["Add Player"].tap()
+        app.alerts.textFields.firstMatch.typeText("Ada")
+        app.alerts.buttons["Add"].tap()
+        app.navigationBars.buttons["Edit"].tap()
+
+        revealDeleteInEditMode(for: app.buttons["rename-Ada"])
+        let deletePlayer = app.alerts["Delete Player?"]
+        deletePlayer.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["rename-Ada"].exists)
+        revealDeleteInEditMode(for: app.buttons["rename-Ada"])
+        deletePlayer.buttons["Delete"].tap()
+        XCTAssertFalse(app.buttons["rename-Ada"].exists)
+        app.navigationBars.buttons["Done"].tap()
+        app.buttons["Deleted Players (1)"].tap()
+        XCTAssertTrue(app.buttons["restore-Ada"].isHittable)
+    }
+
+    @MainActor
+    func testEditModeShowsDefaultColorOnlyAfterPickingACustomColor() {
+        startMatch(with: ["Ada"])
+        app.navigationBars.buttons.firstMatch.tap()
+        app.tabBars.buttons["Players"].tap()
+
+        let edit = app.navigationBars.buttons["Edit"]
+        let done = app.navigationBars.buttons["Done"]
+        edit.tap()
+        XCTAssertFalse(app.buttons["Default Color"].exists)
+        done.tap()
+
+        chooseCustomColor(for: "Ada")
+
+        edit.tap()
+        let reset = app.buttons["Default Color"]
+        XCTAssertTrue(reset.isHittable)
+        reset.tap()
+        XCTAssertTrue(reset.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testGameAndMatchDeletionRequireConfirmation() {
+        startMatch(with: ["Ada"])
+        app.navigationBars.buttons.firstMatch.tap()
+
+        let match = app.buttons["match-1"]
+        match.swipeLeft()
+        app.buttons["Delete"].tap()
+        let deleteMatch = app.alerts["Delete Match?"]
+        deleteMatch.buttons["Cancel"].tap()
+        XCTAssertTrue(match.exists)
+
+        app.navigationBars.buttons["Edit"].tap()
+        revealDeleteInEditMode(for: match)
+        deleteMatch.buttons["Delete"].tap()
+        XCTAssertTrue(app.staticTexts["No Matches"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons["Done"].tap()
+
+        startMatch(with: ["Grace"])
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        let game = app.buttons["game-1"]
+        game.swipeLeft()
+        app.buttons["Delete"].tap()
+        let deleteGame = app.alerts["Delete Game?"]
+        deleteGame.buttons["Cancel"].tap()
+        XCTAssertTrue(game.exists)
+
+        app.navigationBars.buttons["Edit"].tap()
+        revealDeleteInEditMode(for: game)
+        deleteGame.buttons["Delete"].tap()
+        XCTAssertTrue(app.staticTexts["No Games"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons["Done"].tap()
+
+        app.tabBars.buttons["Players"].tap()
+        XCTAssertTrue(app.buttons["rename-Ada"].isHittable)
+        XCTAssertTrue(app.buttons["rename-Grace"].isHittable)
+    }
+
+    @MainActor
+    func testCustomColorCanBeResetBySwipingRight() {
+        startMatch(with: ["Ada"])
+        app.navigationBars.buttons.firstMatch.tap()
+        app.tabBars.buttons["Players"].tap()
+        chooseCustomColor(for: "Ada")
+
+        let row = app.buttons["rename-Ada"]
+        let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
+        let end = row.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: end)
+        let reset = app.buttons["Default Color"]
+        XCTAssertTrue(reset.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Delete"].isHittable)
+        reset.tap()
+
+        app.navigationBars.buttons["Edit"].tap()
+        XCTAssertFalse(reset.exists, "The swipe action restored the default color")
+    }
+
+    @MainActor
+    private func chooseCustomColor(for name: String) {
+        app.descendants(matching: .any)["color-\(name)"].firstMatch.tap()
+        app.buttons["Grid"].tap()
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'pink'")).firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label ==[c] 'Close'")).firstMatch.tap()
+    }
+
+    @MainActor
+    private func revealDeleteInEditMode(for row: XCUIElement) {
+        // SwiftUI merges the system minus control into the row's accessibility element.
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
+        app.buttons["Delete"].tap()
     }
 
     @MainActor

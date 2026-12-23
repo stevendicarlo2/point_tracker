@@ -44,6 +44,10 @@ class TrackerRepository(
 
     fun addGame(name: String): Game? = apply(_data.value.addGame(name))
 
+    fun deleteGame(gameId: Long): Boolean = commitIfValid(_data.value.deleteGame(gameId))
+
+    fun deleteMatch(gameId: Long, matchId: Long): Boolean = commitIfValid(_data.value.deleteMatch(gameId, matchId))
+
     fun startMatch(gameId: Long, choices: List<PlayerChoice>): Match? =
         apply(_data.value.startMatch(gameId, choices, clock()))
 
@@ -69,9 +73,10 @@ class TrackerRepository(
         return true
     }
 
-    fun updateMatch(matchId: Long, transform: (Match) -> Match) {
-        val match = _data.value.match(matchId) ?: return
+    fun updateMatch(matchId: Long, transform: (Match) -> Match): Boolean {
+        val match = _data.value.match(matchId) ?: return false
         commit(_data.value.replaceMatch(transform(match)))
+        return true
     }
 
     private fun <T> apply(change: Change<T>?): T? {

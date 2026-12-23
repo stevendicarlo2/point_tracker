@@ -54,9 +54,7 @@ class PlayersViewModel(private val repository: TrackerRepository) {
     fun rename(playerId: Long, name: String): Boolean = repository.renamePlayer(playerId, name)
 
     /** Stops offering a player when picking players. Their past matches are unchanged. */
-    fun delete(playerId: Long) {
-        repository.setPlayerDeleted(playerId, deleted = true)
-    }
+    fun delete(playerId: Long): Boolean = repository.setPlayerDeleted(playerId, deleted = true)
 
     fun restore(playerId: Long) {
         repository.setPlayerDeleted(playerId, deleted = false)

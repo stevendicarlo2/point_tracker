@@ -27,13 +27,15 @@ data class MatchSummary(
 /** Match history for one game, newest first. */
 class MatchesViewModel(private val repository: TrackerRepository, private val gameId: Long) {
 
-    val state: Flow<MatchesState> = repository.data.map(::toState)
+    val state: Flow<MatchesState?> = repository.data.map(::toState)
 
-    val currentState: MatchesState
+    val currentState: MatchesState?
         get() = toState(repository.data.value)
 
-    private fun toState(data: TrackerData): MatchesState {
-        val game = checkNotNull(data.game(gameId)) { "No game $gameId" }
+    fun deleteMatch(matchId: Long): Boolean = repository.deleteMatch(gameId, matchId)
+
+    private fun toState(data: TrackerData): MatchesState? {
+        val game = data.game(gameId) ?: return null
         val matches = data.matches
             .filter { it.gameId == gameId }
             .sortedWith(compareByDescending<Match> { it.createdAtEpochMillis }.thenByDescending { it.id })

@@ -8,11 +8,16 @@ data class TrackerData(
     val games: List<Game> = emptyList(),
     val players: List<Player> = emptyList(),
     val matches: List<Match> = emptyList(),
+    // An open screen or confirmation in another window can still refer to a deleted ID.
+    internal val nextGameId: Long = nextId(games.map { it.id }),
+    internal val nextMatchId: Long = nextId(matches.map { it.id }),
 ) {
     init {
         require(games.distinctBy { it.id }.size == games.size) { "Game ids must be unique" }
         require(players.distinctBy { it.id }.size == players.size) { "Player ids must be unique" }
         require(matches.distinctBy { it.id }.size == matches.size) { "Match ids must be unique" }
+        require(nextGameId > 0 && games.all { it.id < nextGameId }) { "Invalid next game id" }
+        require(nextMatchId > 0 && matches.all { it.id < nextMatchId }) { "Invalid next match id" }
         val gameIds = games.mapTo(mutableSetOf()) { it.id }
         val playerIds = players.mapTo(mutableSetOf()) { it.id }
         require(matches.all { it.gameId in gameIds && playerIds.containsAll(it.playerIds) }) {
@@ -75,8 +80,20 @@ data class TrackerData(
     fun addGame(name: String): Change<Game>? {
         val normalized = normalizeName(name) ?: return null
         if (games.any { it.name.equals(normalized, ignoreCase = true) }) return null
-        val game = Game(nextId(games.map { it.id }), normalized)
-        return Change(copy(games = games + game), game)
+        val game = Game(nextGameId, normalized)
+        return Change(copy(games = games + game, nextGameId = nextGameId + 1), game)
+    }
+
+    /** Deletes a game and its matches, keeping all player profiles. Returns null for an unknown game. */
+    fun deleteGame(gameId: Long): TrackerData? {
+        if (game(gameId) == null) return null
+        return copy(games = games.filterNot { it.id == gameId }, matches = matches.filterNot { it.gameId == gameId })
+    }
+
+    /** Deletes a single match in the specified game. Returns null if it isn't in that game. */
+    fun deleteMatch(gameId: Long, matchId: Long): TrackerData? {
+        if (match(matchId)?.gameId != gameId) return null
+        return copy(matches = matches.filterNot { it.id == matchId })
     }
 
     /**
@@ -93,13 +110,13 @@ data class TrackerData(
         }
         if (columns.toSet().size != columns.size) return null
         val match = Match(
-            id = nextId(matches.map { it.id }),
+            id = nextMatchId,
             gameId = gameId,
             createdAtEpochMillis = nowEpochMillis,
             playerIds = columns,
             rounds = listOf(Match.emptyRound(columns.size)),
         )
-        return Change(copy(players = allPlayers, matches = matches + match), match)
+        return Change(copy(players = allPlayers, matches = matches + match, nextMatchId = nextMatchId + 1), match)
     }
 
     /**

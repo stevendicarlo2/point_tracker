@@ -20,6 +20,8 @@ class GamesViewModel(private val repository: TrackerRepository) {
     /** Returns the new game's ID, or null when the name is blank or already used. */
     fun addGame(name: String): Long? = repository.addGame(name)?.id
 
+    fun deleteGame(gameId: Long): Boolean = repository.deleteGame(gameId)
+
     private fun toState(data: TrackerData) = GamesState(
         games = data.games
             .sortedBy { it.name.lowercase() }

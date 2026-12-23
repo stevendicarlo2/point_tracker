@@ -6,8 +6,11 @@ struct MatchesView: View {
     private let gameId: Int64
     private let onStartMatch: (Int64) -> Void
     private let viewModel: MatchesViewModel
-    @State private var state: MatchesState
+    @State private var state: MatchesState?
     @State private var isCreatingMatch = false
+    @State private var matchToDelete: MatchSummary?
+    @State private var deleteFailed = false
+    @State private var editMode: EditMode = .inactive
 
     init(repository: TrackerRepository, gameId: Int64, onStartMatch: @escaping (Int64) -> Void) {
         self.repository = repository
@@ -19,9 +22,35 @@ struct MatchesView: View {
     }
 
     var body: some View {
-        List(state.matches, id: \.id) { match in
-            NavigationLink(value: Route.match(match.id)) {
-                MatchRow(match: match)
+        Group {
+            if let state {
+                matchList(state)
+            } else {
+                ContentUnavailableView("Game Deleted", systemImage: "dice")
+            }
+        }
+        .task {
+            for await newState in viewModel.state {
+                state = newState
+            }
+        }
+    }
+
+    private func matchList(_ state: MatchesState) -> some View {
+        let matches = state.matches
+        return List {
+            ForEach(matches, id: \.id) { match in
+                NavigationLink(value: Route.match(match.id)) {
+                    MatchRow(match: match)
+                }
+                .accessibilityIdentifier("match-\(match.id)")
+                .swipeActions(allowsFullSwipe: false) {
+                    Button("Delete", systemImage: "trash") { matchToDelete = match }
+                        .tint(.red)
+                }
+            }
+            .onDelete { offsets in
+                if let index = offsets.first { matchToDelete = matches[index] }
             }
         }
         .overlay {
@@ -35,8 +64,11 @@ struct MatchesView: View {
         }
         .navigationTitle(state.gameName)
         .toolbar {
+            EditButton()
+                .disabled(matches.isEmpty && !editMode.isEditing)
             Button("New Match", systemImage: "plus") { isCreatingMatch = true }
         }
+        .environment(\.editMode, $editMode)
         .sheet(isPresented: $isCreatingMatch) {
             NewMatchView(repository: repository, gameId: gameId) { matchId in
                 isCreatingMatch = false
@@ -44,11 +76,21 @@ struct MatchesView: View {
             }
             .interactiveDismissDisabled()
         }
-        .task {
-            for await newState in viewModel.state {
-                state = newState
-            }
+        .alert("Delete Match?", isPresented: isConfirmingDeletion, presenting: matchToDelete) { match in
+            Button("Delete", role: .destructive) { deleteFailed = !viewModel.deleteMatch(matchId: match.id) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("This match and its scores will be permanently deleted. Player profiles will be kept.")
         }
+        .alert("Couldn't Delete Match", isPresented: $deleteFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("This match is no longer available.")
+        }
+    }
+
+    private var isConfirmingDeletion: Binding<Bool> {
+        Binding(get: { matchToDelete != nil }, set: { if !$0 { matchToDelete = nil } })
     }
 }
 

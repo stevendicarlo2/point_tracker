@@ -45,22 +45,20 @@ data class CellPosition(val round: Int, val column: Int)
 
 class MatchViewModel(private val repository: TrackerRepository, private val matchId: Long) {
 
-    val state: Flow<MatchState> = repository.data.map(::toState)
+    val state: Flow<MatchState?> = repository.data.map(::toState)
 
-    val currentState: MatchState
+    val currentState: MatchState?
         get() = toState(repository.data.value)
 
     /** Whether [text] can appear in a score cell while typing, e.g. "", "-", "-12". */
     fun isAcceptableInput(text: String): Boolean = PARTIAL_SCORE.matches(text)
 
     /**
-     * Records the score typed into a cell; blank text clears it. Returns false and changes nothing when the text is
-     * not a whole number.
+     * Records the score typed into a cell; blank text clears it. Returns false for invalid text or a deleted match.
      */
     fun setScore(round: Int, column: Int, text: String): Boolean {
         val points = if (text.isEmpty()) null else parseScore(text) ?: return false
-        repository.updateMatch(matchId) { it.withScore(round, column, points) }
-        return true
+        return repository.updateMatch(matchId) { it.withScore(round, column, points) }
     }
 
     fun addRound() {
@@ -68,18 +66,15 @@ class MatchViewModel(private val repository: TrackerRepository, private val matc
     }
 
     /** Starts a separate match for this game with the same players in their current order. */
-    fun startRematch(): Long {
-        val match = currentMatch()
-        return checkNotNull(repository.startMatch(match.gameId, match.playerIds.map { PlayerChoice.Existing(it) })) {
-            "Could not start a rematch for match $matchId"
-        }.id
+    fun startRematch(): Long? {
+        val match = currentMatch() ?: return null
+        return repository.startMatch(match.gameId, match.playerIds.map { PlayerChoice.Existing(it) })?.id
     }
 
     /** Removes an empty round. Returns false and changes nothing when it has a score. */
     fun deleteRound(round: Int): Boolean {
-        if (!currentMatch().canRemoveRound(round)) return false
-        repository.updateMatch(matchId) { it.withRoundRemoved(round) }
-        return true
+        if (currentMatch()?.canRemoveRound(round) != true) return false
+        return repository.updateMatch(matchId) { it.withRoundRemoved(round) }
     }
 
     /** Moves the player in column [from] to column [to], taking their scores along. */
@@ -99,14 +94,14 @@ class MatchViewModel(private val repository: TrackerRepository, private val matc
 
     /** The saved score for a cell as display text: blank when unscored, otherwise normalized (e.g. "007" is "7"). */
     fun cellText(round: Int, column: Int): String =
-        currentMatch().rounds.getOrNull(round)?.getOrNull(column)?.toString().orEmpty()
+        currentMatch()?.rounds?.getOrNull(round)?.getOrNull(column)?.toString().orEmpty()
 
     /**
      * Returns the cell after ([round], [column]) in entry order: left to right, then the next round. Leaving the last
      * cell adds a new round so entry can continue uninterrupted.
      */
-    fun advance(round: Int, column: Int): CellPosition {
-        val match = currentMatch()
+    fun advance(round: Int, column: Int): CellPosition? {
+        val match = currentMatch() ?: return null
         if (column + 1 < match.playerIds.size) return CellPosition(round, column + 1)
         if (round + 1 >= match.rounds.size) addRound()
         return CellPosition(round + 1, 0)
@@ -115,13 +110,14 @@ class MatchViewModel(private val repository: TrackerRepository, private val matc
     /** The scoreboard counting only the first [roundCount] rounds: totals, rounds played, order, and leader. */
     fun standingsThrough(roundCount: Int): List<Standing> {
         val data = repository.data.value
-        return standings(data, checkNotNull(data.match(matchId)) { "No match $matchId" }, roundCount)
+        val match = data.match(matchId) ?: return emptyList()
+        return standings(data, match, roundCount)
     }
 
-    private fun currentMatch() = checkNotNull(repository.data.value.match(matchId)) { "No match $matchId" }
+    private fun currentMatch() = repository.data.value.match(matchId)
 
-    private fun toState(data: TrackerData): MatchState {
-        val match = checkNotNull(data.match(matchId)) { "No match $matchId" }
+    private fun toState(data: TrackerData): MatchState? {
+        val match = data.match(matchId) ?: return null
         val leaders = match.leaderColumns
         val totals = match.totals
         val players = match.playerIds.map { id -> data.player(id).toMatchPlayer(id) }

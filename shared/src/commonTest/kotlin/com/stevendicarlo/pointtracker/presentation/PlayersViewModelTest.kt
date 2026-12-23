@@ -6,6 +6,7 @@ import com.stevendicarlo.pointtracker.domain.PlayerChoice
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class PlayersViewModelTest {
@@ -25,7 +26,7 @@ class PlayersViewModelTest {
 
         val grace = viewModel.currentState.players.single { it.name == "Grace" }
         assertEquals(picked to true, grace.color to grace.hasCustomColor)
-        assertEquals(picked, MatchViewModel(repository, matchId = 1).currentState.players[1].color)
+        assertEquals(picked, assertNotNull(MatchViewModel(repository, matchId = 1).currentState).players[1].color)
 
         viewModel.resetColor(playerId = 2)
 
@@ -38,7 +39,7 @@ class PlayersViewModelTest {
 
         assertEquals(listOf("Grace"), viewModel.currentState.players.map { it.name })
         assertEquals(listOf("Ada"), viewModel.currentState.deletedPlayers.map { it.name })
-        assertEquals(emptyList(), MatchViewModel(repository, matchId = 1).currentState.addablePlayers)
+        assertEquals(emptyList(), assertNotNull(MatchViewModel(repository, matchId = 1).currentState).addablePlayers)
 
         viewModel.restore(playerId = 1)
 

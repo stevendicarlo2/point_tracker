@@ -5,8 +5,10 @@ import com.stevendicarlo.pointtracker.data.TrackerRepository
 import com.stevendicarlo.pointtracker.domain.PlayerChoice
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MatchViewModelTest {
@@ -16,6 +18,7 @@ class MatchViewModelTest {
         startMatch(1, listOf(PlayerChoice.New("Ada"), PlayerChoice.New("Grace")))
     }
     private val viewModel = MatchViewModel(repository, matchId = 1)
+    private val state get() = assertNotNull(viewModel.currentState)
 
     @Test
     fun rematchKeepsTheCurrentPlayerOrderAndLeavesTheOriginalScoresIntact() {
@@ -24,16 +27,28 @@ class MatchViewModelTest {
         repository.setPlayerColor(playerId = 1, customColor = 0xABCDEF)
         viewModel.setScore(0, 0, "12")
         viewModel.addRound()
-        val original = viewModel.currentState
+        val original = state
 
-        val newId = viewModel.startRematch()
-        val rematch = MatchViewModel(repository, newId).currentState
+        val newId = assertNotNull(viewModel.startRematch())
+        val rematch = assertNotNull(MatchViewModel(repository, newId).currentState)
 
         assertNotEquals(1L, newId)
         assertEquals(1L, repository.data.value.match(newId)?.gameId)
         assertEquals(original.players, rematch.players)
         assertEquals(listOf(RoundRow(1, listOf("", "", ""), isDeletable = true)), rematch.rounds)
-        assertEquals(original, viewModel.currentState)
+        assertEquals(original, state)
+    }
+
+    @Test
+    fun openMatchAndHistoryBecomeUnavailableWhenTheGameIsDeleted() {
+        val history = MatchesViewModel(repository, gameId = 1)
+        assertTrue(repository.deleteGame(1))
+
+        assertNull(history.currentState)
+        assertNull(viewModel.currentState)
+        assertFalse(viewModel.setScore(0, 0, "12"))
+        assertNull(viewModel.advance(0, 0))
+        assertNull(viewModel.startRematch())
     }
 
     @Test
@@ -41,7 +56,6 @@ class MatchViewModelTest {
         assertTrue(viewModel.setScore(round = 0, column = 1, text = "7"))
         assertTrue(viewModel.setScore(round = 0, column = 0, text = "-2"))
 
-        val state = viewModel.currentState
         assertEquals(listOf("Ada", "Grace"), state.players.map { it.name })
         assertEquals(listOf(RoundRow(1, listOf("-2", "7"), isDeletable = false)), state.rounds)
         assertEquals(listOf(TotalCell(-2, isLeader = false), TotalCell(7, isLeader = true)), state.totals)
@@ -53,10 +67,10 @@ class MatchViewModelTest {
 
         assertFalse(viewModel.setScore(0, 0, "-"))
         assertFalse(viewModel.setScore(0, 0, "1.5"))
-        assertEquals("5", viewModel.currentState.rounds[0].cells[0])
+        assertEquals("5", state.rounds[0].cells[0])
 
         assertTrue(viewModel.setScore(0, 0, ""))
-        assertEquals("", viewModel.currentState.rounds[0].cells[0])
+        assertEquals("", state.rounds[0].cells[0])
     }
 
     @Test
@@ -73,14 +87,14 @@ class MatchViewModelTest {
     @Test
     fun advanceMovesAcrossThenDownAddingARoundAtTheEnd() {
         assertEquals(CellPosition(0, 1), viewModel.advance(0, 0))
-        assertEquals(1, viewModel.currentState.rounds.size)
+        assertEquals(1, state.rounds.size)
 
         assertEquals(CellPosition(1, 0), viewModel.advance(0, 1))
-        assertEquals(2, viewModel.currentState.rounds.size)
+        assertEquals(2, state.rounds.size)
 
         viewModel.addRound()
         assertEquals(CellPosition(2, 0), viewModel.advance(1, 1))
-        assertEquals(3, viewModel.currentState.rounds.size, "No round is added when one already exists")
+        assertEquals(3, state.rounds.size, "No round is added when one already exists")
     }
 
     @Test
@@ -100,7 +114,6 @@ class MatchViewModelTest {
 
         viewModel.movePlayer(from = 0, to = 2)
 
-        val state = viewModel.currentState
         assertEquals(listOf("Grace", "Linus", "Ada"), state.players.map { it.name })
         assertEquals(listOf(listOf("", "3", "1"), listOf("", "", "10")), state.rounds.map { it.cells })
         assertEquals(listOf(0, 3, 11), state.totals.map { it.points })
@@ -112,12 +125,11 @@ class MatchViewModelTest {
         repository.startMatch(2, listOf(PlayerChoice.New("Linus")))
         viewModel.setScore(0, 0, "4")
         viewModel.addRound()
-        assertEquals(listOf("Linus"), viewModel.currentState.addablePlayers.map { it.name })
+        assertEquals(listOf("Linus"), state.addablePlayers.map { it.name })
 
         assertTrue(viewModel.addExistingPlayer(playerId = 3))
         assertTrue(viewModel.addPlayer(" Margaret "))
 
-        val state = viewModel.currentState
         assertEquals(listOf("Ada", "Grace", "Linus", "Margaret"), state.players.map { it.name })
         assertEquals(listOf(listOf("4", "", "", ""), listOf("", "", "", "")), state.rounds.map { it.cells })
         assertEquals(emptyList(), state.addablePlayers)
@@ -129,7 +141,7 @@ class MatchViewModelTest {
         assertFalse(viewModel.addPlayer("  "))
         assertFalse(viewModel.addExistingPlayer(playerId = 1))
         assertFalse(viewModel.addExistingPlayer(playerId = 99))
-        assertEquals(2, viewModel.currentState.players.size)
+        assertEquals(2, state.players.size)
     }
 
     @Test
@@ -139,7 +151,7 @@ class MatchViewModelTest {
         viewModel.setScore(0, 1, "8")
         viewModel.setScore(0, 2, "3")
 
-        val standings = viewModel.currentState.standings
+        val standings = state.standings
         assertEquals(listOf("Grace", "Ada", "Linus"), standings.map { it.player.name })
         assertEquals(listOf(8, 3, 3), standings.map { it.points })
         assertEquals(listOf(1, 1, 1), standings.map { it.latestRound })
@@ -150,34 +162,34 @@ class MatchViewModelTest {
     @Test
     fun enteredScoresKeyChangesOnlyWhenAnEnteredScoreChanges() {
         viewModel.setScore(0, 0, "3")
-        val key = viewModel.currentState.enteredScoresKey
+        val key = state.enteredScoresKey
 
         viewModel.movePlayer(from = 0, to = 1)
         viewModel.addRound()
         viewModel.addPlayer("Linus")
         viewModel.setScore(0, 1, "3")
-        assertEquals(key, viewModel.currentState.enteredScoresKey, "Same scores, rearranged or padded")
+        assertEquals(key, state.enteredScoresKey, "Same scores, rearranged or padded")
 
         viewModel.setScore(0, 0, "0")
-        assertNotEquals(key, viewModel.currentState.enteredScoresKey, "An explicit 0 is an entered score")
+        assertNotEquals(key, state.enteredScoresKey, "An explicit 0 is an entered score")
     }
 
     @Test
     fun onlyEmptyRoundsCanBeDeletedAndLaterRoundsMoveUp() {
-        assertTrue(viewModel.currentState.rounds[0].isDeletable, "An empty round can go even when it's the only one")
+        assertTrue(state.rounds[0].isDeletable, "An empty round can go even when it's the only one")
         assertTrue(viewModel.deleteRound(0))
-        assertEquals(emptyList<RoundRow>(), viewModel.currentState.rounds)
+        assertEquals(emptyList<RoundRow>(), state.rounds)
 
         viewModel.addRound()
         viewModel.addRound()
         viewModel.addRound()
         viewModel.setScore(0, 0, "4")
         viewModel.setScore(2, 1, "0")
-        assertEquals(listOf(false, true, false), viewModel.currentState.rounds.map { it.isDeletable }, "An explicit 0 counts")
+        assertEquals(listOf(false, true, false), state.rounds.map { it.isDeletable }, "An explicit 0 counts")
         assertFalse(viewModel.deleteRound(2))
 
         assertTrue(viewModel.deleteRound(1))
-        val rounds = viewModel.currentState.rounds
+        val rounds = state.rounds
         assertEquals(listOf(1, 2), rounds.map { it.number })
         assertEquals(listOf("", "0"), rounds[1].cells)
     }

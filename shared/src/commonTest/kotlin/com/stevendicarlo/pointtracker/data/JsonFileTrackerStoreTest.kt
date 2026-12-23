@@ -11,7 +11,9 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class JsonFileTrackerStoreTest {
 
@@ -35,6 +37,21 @@ class JsonFileTrackerStoreTest {
         store.save(data)
 
         assertEquals(data, JsonFileTrackerStore(file).load())
+    }
+
+    @Test
+    fun deletedGameAndMatchIdsAreNotReusedAfterReload() {
+        val repository = TrackerRepository(store, clock = { 0 })
+        val game = assertNotNull(repository.addGame("Hearts"))
+        val players = listOf(PlayerChoice.New("Ada"))
+        val match = assertNotNull(repository.startMatch(game.id, players))
+        assertTrue(repository.deleteGame(game.id))
+
+        val reloaded = TrackerRepository(JsonFileTrackerStore(file), clock = { 0 })
+        val newGame = assertNotNull(reloaded.addGame("Spades"))
+        val newMatch = assertNotNull(reloaded.startMatch(newGame.id, players))
+        assertTrue(newGame.id > game.id)
+        assertTrue(newMatch.id > match.id)
     }
 
     @Test
