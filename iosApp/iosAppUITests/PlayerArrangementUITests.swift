@@ -127,6 +127,18 @@ final class PlayerArrangementUITests: XCTestCase {
         XCTAssertEqual(headerOrder(), ["Margaret"])
     }
 
+    @MainActor
+    func testNewMatchSheetRequiresExplicitCancel() {
+        app.buttons["New Match"].tap()
+        let title = app.navigationBars["New Match"]
+        let top = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        top.press(forDuration: 0.05, thenDragTo: bottom)
+        XCTAssertTrue(title.exists)
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["New Match"].waitForExistence(timeout: 5))
+    }
+
     // MARK: - Helpers
 
     @MainActor

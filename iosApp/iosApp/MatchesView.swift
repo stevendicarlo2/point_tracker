@@ -42,6 +42,7 @@ struct MatchesView: View {
                 isCreatingMatch = false
                 onStartMatch(matchId)
             }
+            .interactiveDismissDisabled()
         }
         .task {
             for await newState in viewModel.state {
