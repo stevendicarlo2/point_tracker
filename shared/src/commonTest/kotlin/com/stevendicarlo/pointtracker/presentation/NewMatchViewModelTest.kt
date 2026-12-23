@@ -148,4 +148,15 @@ class NewMatchViewModelTest {
         viewModel.togglePlayer(viewModel.suggestions("gar").single().key)
         assertEquals(emptyList(), viewModel.suggestions("gar"), "Already selected")
     }
+
+    @Test
+    fun allPlayersCanBeSearched() {
+        NewMatchViewModel(repository, gameId = 1).apply { addPlayer("Margaret"); addPlayer("Grace"); start() }
+        val viewModel = NewMatchViewModel(repository, gameId = 1)
+        viewModel.addPlayer("Ada")
+
+        assertEquals(listOf("Grace", "Margaret", "Ada"), viewModel.optionsMatching("").map { it.name })
+        assertEquals(listOf("Ada"), viewModel.optionsMatching("AD").map { it.name })
+        assertEquals(listOf("Margaret"), viewModel.optionsMatching("garet").map { it.name })
+    }
 }

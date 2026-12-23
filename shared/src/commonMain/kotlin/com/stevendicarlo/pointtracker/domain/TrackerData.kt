@@ -60,6 +60,17 @@ data class TrackerData(
         return copy(players = players.map { if (it.id == playerId) transform(it) else it })
     }
 
+    /**
+     * Adds a player who hasn't played yet, with the least used color. Returns null for a blank name or one another
+     * player (deleted or not) already uses, ignoring case.
+     */
+    fun addPlayer(name: String): Change<Player>? {
+        val normalized = normalizeName(name) ?: return null
+        if (playerNamed(normalized) != null) return null
+        val player = Player(nextId(players.map { it.id }), normalized, leastUsedColor(players))
+        return Change(copy(players = players + player), player)
+    }
+
     /** Adds a game. Returns null when the name is blank or already used. */
     fun addGame(name: String): Change<Game>? {
         val normalized = normalizeName(name) ?: return null

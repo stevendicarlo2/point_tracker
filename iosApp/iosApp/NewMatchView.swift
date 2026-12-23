@@ -6,7 +6,7 @@ struct NewMatchView: View {
     @State private var viewModel: NewMatchViewModel
     @State private var state: NewMatchState
     @State private var newPlayerName = ""
-    @FocusState private var isNameFieldFocused: Bool
+    @State private var searchText = ""
     @Environment(\.dismiss) private var dismiss
 
     @State private var listScrollView = ScrollViewReference()
@@ -55,12 +55,7 @@ struct NewMatchView: View {
                         refresh()
                     }
                     HStack {
-                        TextField("New player", text: $newPlayerName)
-                            .focused($isNameFieldFocused)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.words)
-                            .submitLabel(.done)
-                            .onSubmit(addPlayer)
+                        PlayerNameField(placeholder: "New player", text: $newPlayerName, onSubmit: addPlayer)
                         Button("Add", action: addPlayer)
                             .disabled(newPlayerName.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
@@ -87,13 +82,23 @@ struct NewMatchView: View {
                     }
                 } header: {
                     Text("Players")
-                } footer: {
-                    Text("Score columns follow this order.")
                 }
 
                 if !state.options.isEmpty {
                     Section {
-                        ForEach(state.options, id: \.key) { option in
+                        HStack {
+                            Image(systemName: "magnifyingglass")
+                                .foregroundStyle(.secondary)
+                            TextField("Search players", text: $searchText)
+                                .autocorrectionDisabled()
+                                .submitLabel(.search)
+                        }
+                        let shownOptions = viewModel.optionsMatching(query: searchText)
+                        if shownOptions.isEmpty {
+                            Text("No players match \"\(searchText.trimmingCharacters(in: .whitespaces))\"")
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(shownOptions, id: \.key) { option in
                             Button {
                                 toggle(option.key)
                             } label: {
@@ -114,6 +119,8 @@ struct NewMatchView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             Color.clear.frame(height: pinningSpace)
                             Text("All Players")
+                                // Keeps the two lists apart when the keyboard leaves no space to pin with.
+                                .padding(.top, 12)
                         }
                     }
                 }
@@ -150,7 +157,6 @@ struct NewMatchView: View {
             // Tapping Add can make UIKit commit pending input back into the field after this update; clear again once it settles.
             Task { @MainActor in newPlayerName = "" }
         }
-        isNameFieldFocused = true
     }
 
     /// Keeps the player list still under the user's finger as selected players are added above it.

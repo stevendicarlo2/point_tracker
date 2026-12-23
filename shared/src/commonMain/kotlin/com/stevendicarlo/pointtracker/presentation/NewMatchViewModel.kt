@@ -103,9 +103,12 @@ class NewMatchViewModel(private val repository: TrackerRepository, private val g
     fun suggestions(query: String): List<PlayerOption> {
         val text = query.trim().takeIf { it.isNotEmpty() } ?: return emptyList()
         return currentState.options
-            .filter { !it.isSelected && it.name.contains(text, ignoreCase = true) }
+            .filter { !it.isSelected && nameMatches(it.name, text) }
             .take(MAX_SUGGESTIONS)
     }
+
+    /** [NewMatchState.options] whose names contain [query], ignoring case; all of them for a blank query. */
+    fun optionsMatching(query: String): List<PlayerOption> = currentState.options.filter { nameMatches(it.name, query) }
 
     /** Saves the match and any new players. Returns the match id, or null when no players are selected. */
     fun start(): Long? {

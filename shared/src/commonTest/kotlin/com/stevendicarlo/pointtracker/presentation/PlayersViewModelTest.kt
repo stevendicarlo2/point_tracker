@@ -5,6 +5,8 @@ import com.stevendicarlo.pointtracker.data.TrackerRepository
 import com.stevendicarlo.pointtracker.domain.PlayerChoice
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class PlayersViewModelTest {
 
@@ -41,5 +43,28 @@ class PlayersViewModelTest {
         viewModel.restore(playerId = 1)
 
         assertEquals(listOf("Ada", "Grace"), viewModel.currentState.players.map { it.name })
+    }
+
+    @Test
+    fun playersCanBeAddedBeforeTheyPlayButNamesStayUnique() {
+        assertTrue(viewModel.add("Linus"))
+        assertFalse(viewModel.add("grace"), "Already a player")
+        assertFalse(viewModel.add("  "))
+
+        val linus = viewModel.currentState.players.single { it.name == "Linus" }
+        assertEquals(0, linus.matchCount)
+        assertEquals(PlayerColor.forIndex(2), linus.color, "Next least used color after Ada and Grace")
+    }
+
+    @Test
+    fun searchNarrowsBothListsByAnyPartOfTheName() {
+        viewModel.add("Margaret")
+        viewModel.delete(playerId = 2)
+
+        val found = viewModel.matching(" AR ")
+        assertEquals(listOf("Margaret"), found.players.map { it.name })
+        assertEquals(emptyList(), found.deletedPlayers.map { it.name })
+        assertEquals(listOf("Grace"), viewModel.matching("gr").deletedPlayers.map { it.name })
+        assertEquals(viewModel.currentState, viewModel.matching(""))
     }
 }

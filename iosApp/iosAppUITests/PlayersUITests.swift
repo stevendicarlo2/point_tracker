@@ -63,6 +63,33 @@ final class PlayersUITests: XCTestCase {
     }
 
     @MainActor
+    func testPlayersCanBeAddedAndSearchedThenPickedForAMatch() throws {
+        app.tabBars.buttons["Players"].tap()
+        for name in ["Margaret", "Grace"] {
+            app.navigationBars.buttons["Add Player"].tap()
+            app.alerts.textFields.firstMatch.typeText(name)
+            app.alerts.buttons["Add"].tap()
+        }
+        XCTAssertTrue(app.staticTexts["0 matches"].waitForExistence(timeout: 5))
+
+        let search = app.searchFields["Search players"]
+        search.tap()
+        search.typeText("gar")
+        XCTAssertTrue(app.descendants(matching: .any)["color-Margaret"].firstMatch.exists)
+        XCTAssertFalse(app.descendants(matching: .any)["color-Grace"].firstMatch.exists, "Only names containing the text")
+
+        app.tabBars.buttons["Games"].tap()
+        app.buttons["New Match"].tap()
+        let allPlayersSearch = app.textFields["Search players"]
+        allPlayersSearch.tap()
+        allPlayersSearch.typeText("ac")
+        XCTAssertFalse(app.buttons["Margaret"].exists)
+        app.buttons["Grace"].tap()
+        app.buttons["Start"].tap()
+        XCTAssertTrue(app.staticTexts["header-Grace"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     private func startMatch(with names: [String]) {
         app.buttons["New Match"].tap()
         let nameField = app.textFields["New player"]

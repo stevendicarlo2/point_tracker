@@ -1,14 +1,19 @@
 import Shared
 import SwiftUI
 
-/// Every player, most matches first. Tap a name to rename, tap the swatch to pick any color, swipe to delete.
+/// Every player, most matches first. Search by name, add someone before they've played, tap a name to rename, tap the
+/// swatch to pick any color, swipe to delete.
 /// Deleted players keep their history and are listed, collapsed, at the bottom where they can be restored.
 struct PlayersView: View {
     private let viewModel: PlayersViewModel
     @State private var state: PlayersState
     @State private var renaming: PlayerSummary?
     @State private var newName = ""
-    @State private var renameFailed = false
+    /// Title of the alert explaining a rejected name, when one is showing.
+    @State private var nameFailure: String?
+    @State private var isAdding = false
+    @State private var addedName = ""
+    @State private var searchText = ""
     @State private var showsDeleted = false
 
     init(repository: TrackerRepository) {
@@ -18,9 +23,11 @@ struct PlayersView: View {
     }
 
     var body: some View {
+        // Re-read on every state change, narrowed to the search.
+        let shown = state.players.isEmpty && state.deletedPlayers.isEmpty ? state : viewModel.matching(query: searchText)
         List {
             Section {
-                ForEach(state.players, id: \.id) { player in
+                ForEach(shown.players, id: \.id) { player in
                     row(player)
                         .swipeActions {
                             Button("Delete", role: .destructive) { viewModel.delete(playerId: player.id) }
@@ -30,10 +37,10 @@ struct PlayersView: View {
                         }
                 }
             }
-            if !state.deletedPlayers.isEmpty {
+            if !shown.deletedPlayers.isEmpty {
                 Section {
-                    DisclosureGroup("Deleted Players (\(state.deletedPlayers.count))", isExpanded: $showsDeleted) {
-                        ForEach(state.deletedPlayers, id: \.id) { player in
+                    DisclosureGroup("Deleted Players (\(shown.deletedPlayers.count))", isExpanded: $showsDeleted) {
+                        ForEach(shown.deletedPlayers, id: \.id) { player in
                             HStack {
                                 PlayerColorDot(color: player.color)
                                 nameAndCount(player)
@@ -54,31 +61,54 @@ struct PlayersView: View {
                 ContentUnavailableView(
                     "No Players",
                     systemImage: "person.2",
-                    description: Text("Players appear here once they've played a match.")
+                    description: Text("Add players with the + button, or by starting a match.")
                 )
+            } else if shown.players.isEmpty && shown.deletedPlayers.isEmpty {
+                ContentUnavailableView.search(text: searchText)
             }
         }
         .navigationTitle("Players")
+        .searchable(text: $searchText, prompt: "Search players")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Add Player", systemImage: "plus") {
+                    addedName = ""
+                    isAdding = true
+                }
+            }
+        }
+        .alert("Add Player", isPresented: $isAdding) {
+            TextField("Name", text: $addedName)
+                .textInputAutocapitalization(.words)
+            Button("Add") {
+                if !viewModel.add(name: addedName) { nameFailure = "Couldn't Add Player" }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
         .alert("Rename Player", isPresented: isRenaming) {
             TextField("Name", text: $newName)
             Button("Save") {
                 if let renaming {
-                    renameFailed = !viewModel.rename(playerId: renaming.id, name: newName)
+                    if !viewModel.rename(playerId: renaming.id, name: newName) { nameFailure = "Couldn't Rename" }
                 }
             }
             Button("Cancel", role: .cancel) {}
         }
-        .alert("Couldn't Rename", isPresented: $renameFailed) {
+        .alert(nameFailure ?? "", isPresented: isShowingNameFailure) {
             Button("OK", role: .cancel) {}
         } message: {
             Text("Names can't be blank or match another player, including deleted players.")
         }
-        .sensoryFeedback(.error, trigger: renameFailed) { _, failed in failed }
+        .sensoryFeedback(.error, trigger: nameFailure) { _, failure in failure != nil }
         .task {
             for await newState in viewModel.state {
                 state = newState
             }
         }
+    }
+
+    private var isShowingNameFailure: Binding<Bool> {
+        Binding(get: { nameFailure != nil }, set: { if !$0 { nameFailure = nil } })
     }
 
     private func row(_ player: PlayerSummary) -> some View {

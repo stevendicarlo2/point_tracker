@@ -3,6 +3,7 @@ package com.stevendicarlo.pointtracker.data
 import com.stevendicarlo.pointtracker.domain.Change
 import com.stevendicarlo.pointtracker.domain.Game
 import com.stevendicarlo.pointtracker.domain.Match
+import com.stevendicarlo.pointtracker.domain.Player
 import com.stevendicarlo.pointtracker.domain.PlayerChoice
 import com.stevendicarlo.pointtracker.domain.TrackerData
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +49,9 @@ class TrackerRepository(
 
     fun addPlayerToMatch(matchId: Long, choice: PlayerChoice): Match? =
         apply(_data.value.addPlayerToMatch(matchId, choice))
+
+    /** Adds a player who hasn't played yet. Returns null for a blank name or one another player uses. */
+    fun addPlayer(name: String): Player? = apply(_data.value.addPlayer(name))
 
     /** Sets or (with null) clears a player's own color, as 0xRRGGBB. Returns false for an unknown player. */
     fun setPlayerColor(playerId: Long, customColor: Int?): Boolean = commitIfValid(_data.value.setPlayerColor(playerId, customColor))

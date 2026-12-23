@@ -28,6 +28,18 @@ class PlayersViewModel(private val repository: TrackerRepository) {
     val currentState: PlayersState
         get() = toState(repository.data.value)
 
+    /** [currentState] narrowed to players whose names contain [query], ignoring case; everyone for a blank query. */
+    fun matching(query: String): PlayersState {
+        val state = currentState
+        return PlayersState(
+            players = state.players.filter { nameMatches(it.name, query) },
+            deletedPlayers = state.deletedPlayers.filter { nameMatches(it.name, query) },
+        )
+    }
+
+    /** Adds a player who hasn't played yet. Returns false for a blank name or one another player already uses. */
+    fun add(name: String): Boolean = repository.addPlayer(name) != null
+
     /** Gives a player a color of their choosing, used everywhere they appear. */
     fun setColor(playerId: Long, color: PlayerColor) {
         repository.setPlayerColor(playerId, color.rgb)
