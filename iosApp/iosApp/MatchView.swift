@@ -27,10 +27,12 @@ private struct CellAnchor: Hashable {
 
 struct MatchView: View {
     private let viewModel: MatchViewModel
+    private let onStartRematch: (Int64) -> Void
     @State private var state: MatchState
     @State private var focusedCell: CellID?
     @State private var columnDrag: ColumnDrag?
     @State private var isAddingPlayer = false
+    @State private var isConfirmingRematch = false
     /// Landscape shows the scoreboard display instead of the grid.
     @State private var isLandscape = false
     /// Rounds the scoreboard counts; nil for every round. Kept while turning between grid and scoreboard, and reset
@@ -51,9 +53,10 @@ struct MatchView: View {
     private let autoScrollZone: CGFloat = 60
     private let maxAutoScrollStep: CGFloat = 14
 
-    init(repository: TrackerRepository, matchId: Int64) {
+    init(repository: TrackerRepository, matchId: Int64, onStartRematch: @escaping (Int64) -> Void) {
         let viewModel = MatchViewModel(repository: repository, matchId: matchId)
         self.viewModel = viewModel
+        self.onStartRematch = onStartRematch
         _state = State(initialValue: viewModel.currentState)
     }
 
@@ -101,6 +104,19 @@ struct MatchView: View {
                     isAddingPlayer = true
                 }
             }
+            ToolbarItem {
+                Button("New Match with Same Players", systemImage: "arrow.clockwise") {
+                    focusedCell = nil
+                    isConfirmingRematch = true
+                }
+            }
+        }
+        .alert("Start a New Match?", isPresented: $isConfirmingRematch) {
+            Button("Start New Match") { onStartRematch(viewModel.startRematch()) }
+                .keyboardShortcut(.defaultAction)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Start a new match with the same players? This match and its scores will stay in your history.")
         }
         .sheet(isPresented: $isAddingPlayer) {
             AddPlayerSheet(

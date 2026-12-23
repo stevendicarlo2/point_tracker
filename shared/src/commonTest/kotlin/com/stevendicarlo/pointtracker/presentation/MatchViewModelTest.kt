@@ -18,6 +18,25 @@ class MatchViewModelTest {
     private val viewModel = MatchViewModel(repository, matchId = 1)
 
     @Test
+    fun rematchKeepsTheCurrentPlayerOrderAndLeavesTheOriginalScoresIntact() {
+        viewModel.addPlayer("Linus")
+        viewModel.movePlayer(from = 2, to = 0)
+        repository.setPlayerColor(playerId = 1, customColor = 0xABCDEF)
+        viewModel.setScore(0, 0, "12")
+        viewModel.addRound()
+        val original = viewModel.currentState
+
+        val newId = viewModel.startRematch()
+        val rematch = MatchViewModel(repository, newId).currentState
+
+        assertNotEquals(1L, newId)
+        assertEquals(1L, repository.data.value.match(newId)?.gameId)
+        assertEquals(original.players, rematch.players)
+        assertEquals(listOf(RoundRow(1, listOf("", "", ""), isDeletable = true)), rematch.rounds)
+        assertEquals(original, viewModel.currentState)
+    }
+
+    @Test
     fun scoresUpdateCellsAndTotals() {
         assertTrue(viewModel.setScore(round = 0, column = 1, text = "7"))
         assertTrue(viewModel.setScore(round = 0, column = 0, text = "-2"))

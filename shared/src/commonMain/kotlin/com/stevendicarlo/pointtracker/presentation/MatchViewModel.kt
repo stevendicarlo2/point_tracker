@@ -67,6 +67,14 @@ class MatchViewModel(private val repository: TrackerRepository, private val matc
         repository.updateMatch(matchId) { it.withNewRound() }
     }
 
+    /** Starts a separate match for this game with the same players in their current order. */
+    fun startRematch(): Long {
+        val match = currentMatch()
+        return checkNotNull(repository.startMatch(match.gameId, match.playerIds.map { PlayerChoice.Existing(it) })) {
+            "Could not start a rematch for match $matchId"
+        }.id
+    }
+
     /** Removes an empty round. Returns false and changes nothing when it has a score. */
     fun deleteRound(round: Int): Boolean {
         if (!currentMatch().canRemoveRound(round)) return false

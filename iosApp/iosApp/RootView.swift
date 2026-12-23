@@ -21,7 +21,10 @@ struct RootView: View {
                             case .game(let gameId):
                                 MatchesView(repository: repository, gameId: gameId) { path.append(.match($0)) }
                             case .match(let matchId):
-                                MatchView(repository: repository, matchId: matchId)
+                                MatchView(repository: repository, matchId: matchId) { newMatchId in
+                                    path = Array(path.dropLast()) + [.match(newMatchId)]
+                                }
+                                .id(matchId)
                             }
                         }
                 }

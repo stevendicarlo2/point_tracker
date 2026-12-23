@@ -139,6 +139,28 @@ final class PlayerArrangementUITests: XCTestCase {
         XCTAssertTrue(app.buttons["New Match"].waitForExistence(timeout: 5))
     }
 
+    @MainActor
+    func testRematchRequiresConfirmationAndOpensAnEmptyGrid() {
+        startMatch(typing: ["Ada", "Grace"])
+        enterRound(["4", "5"])
+
+        let rematch = app.buttons["New Match with Same Players"]
+        rematch.tap()
+        let confirmation = app.alerts["Start a New Match?"]
+        confirmation.buttons["Cancel"].tap()
+        XCTAssertEqual(app.textFields["score-0-0"].value as? String, "4")
+
+        rematch.tap()
+        confirmation.buttons["Start New Match"].tap()
+        XCTAssertTrue(app.textFields["score-0-1"].waitForExistence(timeout: 5))
+        XCTAssertEqual(headerOrder(), ["Ada", "Grace"])
+        XCTAssertEqual(app.textFields["score-0-0"].value as? String, "")
+        XCTAssertEqual(app.textFields["score-0-1"].value as? String, "")
+        XCTAssertFalse(app.textFields["score-1-0"].exists)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["New Match"].waitForExistence(timeout: 5), "Back opens match history")
+    }
+
     // MARK: - Helpers
 
     @MainActor
