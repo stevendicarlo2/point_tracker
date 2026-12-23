@@ -90,6 +90,23 @@ final class PlayersUITests: XCTestCase {
     }
 
     @MainActor
+    func testPlayerNameDialogCanSubmitOrCancel() {
+        app.tabBars.buttons["Players"].tap()
+        let addPlayer = app.navigationBars.buttons["Add Player"]
+        let alert = app.alerts["Add Player"]
+
+        addPlayer.tap()
+        alert.textFields.firstMatch.typeText("Ada")
+        alert.textFields.firstMatch.typeText("\n")
+        XCTAssertTrue(app.buttons["rename-Ada"].waitForExistence(timeout: 5))
+
+        addPlayer.tap()
+        alert.textFields.firstMatch.typeText("Grace")
+        alert.buttons["Cancel"].tap()
+        XCTAssertFalse(app.buttons["rename-Grace"].exists)
+    }
+
+    @MainActor
     private func startMatch(with names: [String]) {
         app.buttons["New Match"].tap()
         let nameField = app.textFields["New player"]

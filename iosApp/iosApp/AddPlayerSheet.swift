@@ -25,6 +25,7 @@ struct AddPlayerSheet: View {
                             .submitLabel(.done)
                             .onSubmit(addNew)
                         Button("Add", action: addNew)
+                            .buttonStyle(.borderedProminent)
                             .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 } footer: {

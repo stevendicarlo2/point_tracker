@@ -57,6 +57,7 @@ struct NewMatchView: View {
                     HStack {
                         PlayerNameField(placeholder: "New player", text: $newPlayerName, onSubmit: addPlayer)
                         Button("Add", action: addPlayer)
+                            .fontWeight(.semibold)
                             .disabled(newPlayerName.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                     .background(EnclosingScrollViewFinder(reference: listScrollView))
@@ -144,6 +145,7 @@ struct NewMatchView: View {
                             onStarted(matchId.int64Value)
                         }
                     }
+                    .buttonStyle(.borderedProminent)
                     .disabled(!state.canStart)
                 }
             }

@@ -46,6 +46,7 @@ struct GamesView: View {
             Button("Add") {
                 addGameFailed = !viewModel.addGame(name: newGameName)
             }
+            .keyboardShortcut(.defaultAction)
             Button("Cancel", role: .cancel) {}
         }
         .alert("Couldn't Add Game", isPresented: $addGameFailed) {

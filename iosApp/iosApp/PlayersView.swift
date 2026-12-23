@@ -83,6 +83,7 @@ struct PlayersView: View {
             Button("Add") {
                 if !viewModel.add(name: addedName) { nameFailure = "Couldn't Add Player" }
             }
+            .keyboardShortcut(.defaultAction)
             Button("Cancel", role: .cancel) {}
         }
         .alert("Rename Player", isPresented: isRenaming) {
@@ -92,6 +93,7 @@ struct PlayersView: View {
                     if !viewModel.rename(playerId: renaming.id, name: newName) { nameFailure = "Couldn't Rename" }
                 }
             }
+            .keyboardShortcut(.defaultAction)
             Button("Cancel", role: .cancel) {}
         }
         .alert(nameFailure ?? "", isPresented: isShowingNameFailure) {
