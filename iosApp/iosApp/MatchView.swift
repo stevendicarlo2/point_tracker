@@ -106,7 +106,6 @@ struct MatchView: View {
             UIApplication.shared.isIdleTimerDisabled = false
             autoScroll?.cancel()
         }
-        .toolbar(.hidden, for: .tabBar)
         .toolbar(isLandscape ? .hidden : .visible, for: .navigationBar)
         .statusBarHidden(isLandscape)
         .persistentSystemOverlays(isLandscape ? .hidden : .automatic)
@@ -208,6 +207,7 @@ struct MatchView: View {
                     .background(EnclosingScrollViewFinder(reference: gridScrollView))
                 }
                 .defaultScrollAnchor(.topLeading)
+                .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { viewportFrame = $0 }
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x + $0.contentInsets.leading } action: { _, x in

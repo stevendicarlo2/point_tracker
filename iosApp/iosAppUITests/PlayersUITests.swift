@@ -22,8 +22,12 @@ final class PlayersUITests: XCTestCase {
         startMatch(with: ["Grace", "Linus"])
         XCTAssertFalse(app.tabBars.buttons["Players"].isHittable, "No tab bar over the score grid")
         app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.tabBars.buttons["Players"].isHittable, "The tab bar is back when the match list appears")
         startMatch(with: ["Ada", "Linus"])
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
+        let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+        edge.press(forDuration: 0.05, thenDragTo: right)
+        XCTAssertTrue(app.tabBars.buttons["Players"].isHittable, "An edge swipe also restores the tab bar")
 
         app.tabBars.buttons["Players"].tap()
 

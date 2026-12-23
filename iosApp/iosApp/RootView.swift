@@ -28,6 +28,7 @@ struct RootView: View {
                             }
                         }
                 }
+                .toolbar(isShowingMatch ? .hidden : .visible, for: .tabBar)
             }
             Tab("Players", systemImage: "person.2") {
                 NavigationStack {
@@ -49,6 +50,11 @@ struct RootView: View {
                 storageProblem = problem
             }
         }
+    }
+
+    private var isShowingMatch: Bool {
+        if case .match = path.last { return true }
+        return false
     }
 
     private func message(for problem: StorageProblem) -> String {

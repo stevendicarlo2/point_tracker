@@ -35,6 +35,8 @@ Shared code lives under `shared/src/commonMain/kotlin/com/stevendicarlo/pointtra
 
 On iOS, each SwiftUI view creates its view model, seeds `@State` from `currentState`, and collects `state` in `.task`. After its own actions a view also re-reads `currentState`, so the change shows up in the same SwiftUI update instead of after the flow's asynchronous hop. The score grid needs this so a newly added round exists in the same update that focuses it.
 
+Game deletion removes the game and its matches in one repository update. Match history and grid state become unavailable if their game or match is deleted in another window. The store keeps the next game and match IDs so old navigation links and pending confirmations cannot target newly created records. Older saves initialize those counters from the highest stored IDs.
+
 `ScoreField` (iOS) wraps `UITextField` instead of using a SwiftUI `TextField`. On Return, SwiftUI's `onSubmit` resigns the current field before focusing the next one, which makes the keyboard hide and reappear. `ScoreField` returns `false` from `textFieldShouldReturn` and has the next cell call `becomeFirstResponder()` directly, so UIKit transfers focus with the keyboard still up. See [features.md](features.md#score-entry) for the required behavior.
 
 Game deletion removes the game and its matches in one repository update. Match history and grid state become unavailable if their game or match is deleted in another window. The store keeps the next game and match IDs so old navigation links and pending confirmations cannot target newly created records. Older saves initialize those counters from the highest stored IDs.
@@ -43,7 +45,7 @@ Game deletion removes the game and its matches in one repository update. Match h
 
 In the score grid, header, cell, and total views are keyed by player id rather than column index, so a dragged column's views move with it and animate. Score focus is still tracked by position, which is why dragging a column ends score entry first.
 
-The grid scrolls on both axes in one `ScrollView`. The header row above it and the totals row below it sit outside it, so they stay put vertically, and are shifted by the scroll view's horizontal offset to stay in line with their columns. Their frames need `minWidth: 0`: without it a row as wide as all columns widens the screen's layout.
+The grid scrolls on both axes in one `ScrollView`, with totals following the last score row. Only the header sits outside it and follows the scroll view's horizontal offset. Its frame needs `minWidth: 0`: without it a header as wide as all columns widens the screen's layout. The Games navigation path controls tab-bar visibility so returning from a match restores it with the navigation transition.
 
 The match screen chooses between grid and scoreboard by measuring the space its root `GeometryReader` is offered, with the safe-area insets added back so the keyboard doesn't make the screen look landscape. Measuring the content itself instead caused a loop: content still laid out for one orientation decided the next. Deleting a player only sets `Player.isDeleted`: matches must reference known players, and keeping the record preserves history. Player colors are palette indices in the domain, plus an optional color the player picked (stored as 0xRRGGBB); `presentation/PlayerColor.kt` resolves them to RGB, so both frontends show the same colors; the standings order and ranks come from `Match.standings`.
 
