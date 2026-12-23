@@ -123,6 +123,19 @@ data class Match(
         return copy(playerIds = playerIds + playerId, rounds = rounds.map { it + null })
     }
 
+    /** Whether [playerId] can leave: they are playing, and someone else would remain. */
+    fun canRemovePlayer(playerId: Long): Boolean = playerId in playerIds && playerIds.size > 1
+
+    /** Removes [playerId]'s column and every score in it. Rounds stay, even if now empty. */
+    fun withPlayerRemoved(playerId: Long): Match {
+        require(canRemovePlayer(playerId)) { "Player $playerId can't be removed" }
+        val column = playerIds.indexOf(playerId)
+        return copy(
+            playerIds = playerIds.filterIndexed { index, _ -> index != column },
+            rounds = rounds.map { round -> round.filterIndexed { index, _ -> index != column } },
+        )
+    }
+
     companion object {
         fun emptyRound(playerCount: Int): List<Int?> = List(playerCount) { null }
     }

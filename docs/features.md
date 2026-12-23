@@ -32,6 +32,7 @@ In Games, Matches, and Players, swipe left to reveal Delete, or use Edit to show
 
 - **Rearrange**: touch and hold a player's name, then drag sideways. The whole column, including scores and total, moves with it. Starting a drag ends score entry. Holding the column near the left or right edge of the grid scrolls the grid that way, faster nearer the edge, so a column can be carried to a spot off screen.
 - **Add**: "Add Player" in the toolbar picks a previous player or a new name. As in New Match, typing part of a name suggests up to five eligible players, and a separate search field filters the full list of previous players. Neither shows deleted players or anyone already in the match. Selecting a result or submitting a name adds one player as the last column, with no score in earlier rounds.
+- **Remove**: while a column is being dragged, a red trash column appears past the last one. Dragging at least halfway into it and letting go asks for confirmation, then removes the player and all of their scores from this match permanently. Their profile and other matches stay, and they can be added back as a new blank column. Dropping on the last column only moves the player there, and cancelling leaves them in the last column. A match's only player can't be removed, so the trash column doesn't appear. VoiceOver offers "Remove from Match" as an action on each name.
 
 ## Score entry
 
@@ -50,6 +51,7 @@ Haptics follow Apple's [guidance](https://developer.apple.com/design/human-inter
 |---|---|
 | Picking up a column to drag | Medium impact |
 | A dragged column passing another | Selection |
+| A dragged column entering or leaving the trash column | Selection |
 | A dropped column settling into place | Light impact |
 | Score keyboard bar buttons (−, Add Round, Done, Next) | Light impact, like a key tap |
 | A new round row appearing (Add Round, or Next in the last cell) | Soft impact |
@@ -61,4 +63,4 @@ Typing scores plays nothing extra; the keyboard's own haptics setting covers it.
 
 ## Not yet supported
 
-Renaming games or matches; removing a player from a match in progress; Android.
+Renaming games or matches; Android.

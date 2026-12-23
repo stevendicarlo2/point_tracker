@@ -11,9 +11,10 @@ import kotlinx.coroutines.flow.map
 /**
  * Score grid: one column per player, one row per round, totals at the bottom. [standings] orders players from highest
  * to lowest total for the scoreboard display. [addablePlayers] lists previous players who are not in this match and
- * not deleted, those who have played the most matches first, then alphabetically. [enteredScoresKey] changes exactly
- * when an entered score changes or moves to another round (deleting an empty round renumbers later ones); moving
- * columns or adding empty rounds or players leaves it as is.
+ * not deleted, those who have played the most matches first, then alphabetically. [canRemovePlayers] is false when
+ * only one player is left, since a match needs someone. [enteredScoresKey] changes exactly when an entered score
+ * changes or moves to another round (deleting an empty round renumbers later ones); moving columns or adding empty
+ * rounds or players leaves it as is.
  */
 data class MatchState(
     val title: String,
@@ -22,6 +23,7 @@ data class MatchState(
     val totals: List<TotalCell>,
     val standings: List<Standing>,
     val addablePlayers: List<MatchPlayer>,
+    val canRemovePlayers: Boolean,
     val enteredScoresKey: String,
 ) {
     fun addablePlayersMatching(query: String): List<MatchPlayer> =
@@ -98,6 +100,15 @@ class MatchViewModel(private val repository: TrackerRepository, private val matc
      */
     fun addPlayer(name: String): Boolean = repository.addPlayerToMatch(matchId, PlayerChoice.New(name)) != null
 
+    /**
+     * Removes a player's column and all their scores from this match. Their profile and other matches are kept.
+     * Returns false when they aren't playing or are the only player left.
+     */
+    fun removePlayer(playerId: Long): Boolean {
+        if (currentMatch()?.canRemovePlayer(playerId) != true) return false
+        return repository.updateMatch(matchId) { it.withPlayerRemoved(playerId) }
+    }
+
     /** The saved score for a cell as display text: blank when unscored, otherwise normalized (e.g. "007" is "7"). */
     fun cellText(round: Int, column: Int): String =
         currentMatch()?.rounds?.getOrNull(round)?.getOrNull(column)?.toString().orEmpty()
@@ -142,6 +153,7 @@ class MatchViewModel(private val repository: TrackerRepository, private val matc
             addablePlayers = data.playersByMatchesPlayed()
                 .filter { it.id !in match.playerIds && !it.isDeleted }
                 .map { it.toMatchPlayer(it.id) },
+            canRemovePlayers = match.playerIds.size > 1,
             enteredScoresKey = match.rounds.flatMapIndexed { round, scores ->
                 scores.mapIndexedNotNull { column, score -> score?.let { "$round:${match.playerIds[column]}=$it" } }
             }.sorted().joinToString(","),

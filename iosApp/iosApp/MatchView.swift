@@ -33,6 +33,9 @@ struct MatchView: View {
     @State private var columnDrag: ColumnDrag?
     @State private var isAddingPlayer = false
     @State private var isConfirmingRematch = false
+    /// Set when a column is dropped on the trash column, to confirm removing that player from the match.
+    @State private var playerToRemove: MatchPlayer?
+    @State private var removeFailed = false
     /// Landscape shows the scoreboard display instead of the grid.
     @State private var isLandscape = false
     /// Rounds the scoreboard counts; nil for every round. Kept while turning between grid and scoreboard, and reset
@@ -143,7 +146,34 @@ struct MatchView: View {
                 onAddNew: { viewModel.addPlayer(name: $0) }
             )
         }
-        .gridHaptics(draggedPlayer: columnDrag?.playerId, playerIds: state.players.map(\.id), roundCount: state.rounds.count)
+        .alert("Remove Player?", isPresented: isConfirmingRemoval, presenting: playerToRemove) { player in
+            Button("Remove", role: .destructive) { removePlayer(player) }
+            Button("Cancel", role: .cancel) {}
+        } message: { player in
+            Text("Remove \(player.name) from this match? All of their scores in this match will be permanently deleted. Their player profile will be kept.")
+        }
+        .alert("Couldn't Remove Player", isPresented: $removeFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("This player is no longer in the match, or is the only player left.")
+        }
+        .gridHaptics(
+            draggedPlayer: columnDrag?.playerId,
+            playerIds: state.players.map(\.id),
+            isOverTrash: isDragOverTrash,
+            roundCount: state.rounds.count
+        )
+    }
+
+    private var isConfirmingRemoval: Binding<Bool> {
+        Binding(get: { playerToRemove != nil }, set: { if !$0 { playerToRemove = nil } })
+    }
+
+    private func removePlayer(_ player: MatchPlayer) {
+        withAnimation(.snappy) {
+            removeFailed = !viewModel.removePlayer(playerId: player.id)
+            refresh()
+        }
     }
 
     /// Compares the full screen, safe areas included, so the keyboard shrinking the view never counts as landscape.
@@ -163,12 +193,43 @@ struct MatchView: View {
 
     private var viewportWidth: CGFloat { viewportFrame.width }
 
+    /// While a column is dragged, an extra column past the last one removes the player when they're dropped on it.
+    private var showsTrashColumn: Bool {
+        columnDrag != nil && state?.canRemovePlayers == true
+    }
+
+    /// Whether the dragged column has travelled at least halfway into the trash column, one slot past the last.
+    /// Reaching the last column itself only moves the player there.
+    private var isDragOverTrash: Bool {
+        guard showsTrashColumn, let state, let drag = columnDrag, columnStep > 0 else { return false }
+        return drag.startColumn + Int((drag.travel / columnStep).rounded()) >= state.players.count
+    }
+
+    private func trashCell(height: CGFloat?) -> some View {
+        RoundedRectangle(cornerRadius: 8)
+            .fill(Color.red.opacity(isDragOverTrash ? 0.3 : 0.1))
+            .frame(width: columnWidth, height: height)
+            .transition(.opacity)
+            .accessibilityHidden(true)
+    }
+
     private func grid(_ state: MatchState) -> some View {
         VStack(spacing: 0) {
             // Outside the scroll view so it stays at the top; offset to follow the grid sideways.
             row(label: "") {
                 ForEach(state.players, id: \.id) { player in
-                    header(for: player)
+                    header(for: player, canRemove: state.canRemovePlayers)
+                }
+                if showsTrashColumn {
+                    Image(systemName: isDragOverTrash ? "trash.fill" : "trash")
+                        .font(.headline)
+                        .foregroundStyle(.red)
+                        .frame(width: columnWidth)
+                        .frame(minHeight: 32)
+                        .background(Color.red.opacity(isDragOverTrash ? 0.3 : 0.1), in: .rect(cornerRadius: 8))
+                        .transition(.opacity)
+                        .accessibilityLabel("Remove from Match")
+                        .accessibilityIdentifier("remove-column")
                 }
             }
             .fixedSize(horizontal: true, vertical: false)
@@ -190,6 +251,9 @@ struct MatchView: View {
                                     scoreField(CellID(round: roundIndex, column: column), text: round.cells[column], player: player)
                                         .id(CellAnchor(round: roundIndex, playerId: player.id))
                                         .columnDragStyle(offset: dragOffset(for: player))
+                                }
+                                if showsTrashColumn {
+                                    trashCell(height: 44)
                                 }
                             }
                         }
@@ -259,12 +323,16 @@ struct MatchView: View {
                     .frame(width: columnWidth)
                     .columnDragStyle(offset: dragOffset(for: player))
             }
+            if showsTrashColumn {
+                trashCell(height: nil)
+            }
         }
     }
 
-    /// Long-press a header to pick up its column, then drag sideways to move it.
-    private func header(for player: MatchPlayer) -> some View {
+    /// Long-press a header to pick up its column, then drag sideways to move it, or past the last column to remove it.
+    private func header(for player: MatchPlayer, canRemove: Bool) -> some View {
         let isDragging = columnDrag?.playerId == player.id
+        let dragTint = isDragOverTrash ? Color.red : Color.accentColor
         return VStack(spacing: 4) {
             Text(player.name)
                 .font(.headline)
@@ -279,7 +347,7 @@ struct MatchView: View {
             .frame(minHeight: 32)
             .background {
                 if isDragging {
-                    RoundedRectangle(cornerRadius: 8).fill(.tint.opacity(0.2))
+                    RoundedRectangle(cornerRadius: 8).fill(dragTint.opacity(0.2))
                 }
             }
             .scaleEffect(isDragging ? 1.08 : 1)
@@ -298,14 +366,21 @@ struct MatchView: View {
                         )
                     }
                     .onEnded { _ in
+                        let removing = isDragOverTrash
                         autoScroll?.cancel()
                         autoScroll = nil
                         withAnimation(.snappy) { columnDrag = nil }
+                        if removing { playerToRemove = player }
                     }
             )
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("header-\(player.name)")
             .accessibilityHint("Touch and hold, then drag to move this column")
+            .accessibilityActions {
+                if canRemove {
+                    Button("Remove from Match") { playerToRemove = player }
+                }
+            }
     }
 
     private func updateColumnDrag(player: MatchPlayer, translation: CGFloat, fingerX: CGFloat) {
@@ -446,16 +521,18 @@ private extension View {
     }
 
     /// Haptics for the score grid; see docs/features.md.
-    func gridHaptics(draggedPlayer: Int64?, playerIds: [Int64], roundCount: Int) -> some View {
+    func gridHaptics(draggedPlayer: Int64?, playerIds: [Int64], isOverTrash: Bool, roundCount: Int) -> some View {
         let isDragging = draggedPlayer != nil
         let pickUp: (Int64?, Int64?) -> Bool = { _, new in new != nil }
         let setDown: (Int64?, Int64?) -> Bool = { old, new in old != nil && new == nil }
         let passes: ([Int64], [Int64]) -> Bool = { _, _ in isDragging }
+        let crossesTrash: (Bool, Bool) -> Bool = { _, _ in isDragging }
         let roundAdded: (Int, Int) -> Bool = { old, new in new > old }
         return self
-            // Picking up a column, then each neighbour it passes, then setting it down.
+            // Picking up a column, then each neighbour it passes or the trash column edge it crosses, then setting it down.
             .sensoryFeedback(SensoryFeedback.impact(weight: .medium), trigger: draggedPlayer, condition: pickUp)
             .sensoryFeedback(SensoryFeedback.selection, trigger: playerIds, condition: passes)
+            .sensoryFeedback(SensoryFeedback.selection, trigger: isOverTrash, condition: crossesTrash)
             .sensoryFeedback(SensoryFeedback.impact(weight: .light), trigger: draggedPlayer, condition: setDown)
             // A new round row appearing, from Add Round or from Next in the last cell.
             .sensoryFeedback(SensoryFeedback.impact(flexibility: .soft), trigger: roundCount, condition: roundAdded)

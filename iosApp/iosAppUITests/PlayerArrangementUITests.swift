@@ -87,6 +87,32 @@ final class PlayerArrangementUITests: XCTestCase {
     }
 
     @MainActor
+    func testDraggingPastTheLastColumnRemovesAPlayerAfterConfirmation() throws {
+        startMatch(typing: ["Ada", "Grace", "Linus"])
+        enterRound(["1", "2", "3"])
+        let confirmation = app.alerts["Remove Player?"]
+
+        app.staticTexts["header-Ada"].press(forDuration: 0.6, thenDragTo: app.staticTexts["header-Linus"])
+        XCTAssertEqual(headerOrder(), ["Grace", "Linus", "Ada"])
+        XCTAssertFalse(confirmation.exists, "Reaching the last column only moves the player")
+
+        dragPastLastColumn("Grace")
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        confirmation.buttons["Cancel"].tap()
+        XCTAssertEqual(headerOrder(), ["Linus", "Ada", "Grace"])
+        XCTAssertEqual(app.textFields["score-0-2"].value as? String, "2")
+
+        dragPastLastColumn("Grace")
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        confirmation.buttons["Remove"].tap()
+        XCTAssertTrue(app.staticTexts["header-Grace"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(headerOrder(), ["Linus", "Ada"])
+        XCTAssertEqual(app.textFields["score-0-0"].value as? String, "3")
+        XCTAssertEqual(app.textFields["score-0-1"].value as? String, "1")
+        XCTAssertFalse(app.textFields["score-0-2"].exists)
+    }
+
+    @MainActor
     func testAddingAPlayerMidMatchAddsABlankColumn() throws {
         startMatch(typing: ["Ada", "Grace"])
         enterRound(["4", "5"])
@@ -247,6 +273,16 @@ final class PlayerArrangementUITests: XCTestCase {
             app.buttons["next-cell"].tap()
         }
         app.buttons["done-entry"].tap()
+    }
+
+    /// Carries a column to the grid's trailing edge and holds it there while the grid scrolls to the trash column.
+    @MainActor
+    private func dragPastLastColumn(_ name: String) {
+        let header = app.staticTexts["header-\(name)"]
+        let edge = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.width - 12, dy: header.frame.midY))
+        header.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.6, thenDragTo: edge, withVelocity: .default, thenHoldForDuration: 1.5)
     }
 
     @MainActor

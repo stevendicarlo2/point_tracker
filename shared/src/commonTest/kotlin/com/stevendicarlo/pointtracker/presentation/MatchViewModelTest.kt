@@ -149,6 +149,30 @@ class MatchViewModelTest {
     }
 
     @Test
+    fun removingAPlayerDropsTheirColumnAndScoresButKeepsTheirProfile() {
+        viewModel.addPlayer("Linus")
+        viewModel.setScore(0, 0, "4")
+        viewModel.setScore(0, 1, "7")
+        viewModel.setScore(0, 2, "2")
+        viewModel.addRound()
+        viewModel.setScore(1, 1, "0")
+
+        assertTrue(viewModel.removePlayer(playerId = 2))
+
+        assertEquals(listOf("Ada", "Linus"), state.players.map { it.name })
+        assertEquals(listOf(listOf("4", "2"), listOf("", "")), state.rounds.map { it.cells })
+        assertEquals(listOf(4, 2), state.totals.map { it.points })
+        assertEquals("Grace", repository.data.value.player(2)?.name, "The profile stays")
+        assertEquals(listOf("Grace"), state.addablePlayers.map { it.name }, "And can be added back")
+        assertFalse(viewModel.removePlayer(playerId = 2), "No longer playing")
+
+        assertTrue(viewModel.removePlayer(playerId = 3))
+        assertFalse(state.canRemovePlayers)
+        assertFalse(viewModel.removePlayer(playerId = 1), "A match keeps at least one player")
+        assertEquals(listOf("Ada"), state.players.map { it.name })
+    }
+
+    @Test
     fun addingSomeoneAlreadyPlayingOrABlankNameIsRejected() {
         assertFalse(viewModel.addPlayer("ada"))
         assertFalse(viewModel.addPlayer("  "))
