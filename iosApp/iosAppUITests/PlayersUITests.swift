@@ -80,7 +80,7 @@ final class PlayersUITests: XCTestCase {
             app.alerts.textFields.firstMatch.typeText(name)
             app.alerts.buttons["Add"].tap()
         }
-        XCTAssertTrue(app.staticTexts["0 matches"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["0 matches played"].waitForExistence(timeout: 5))
 
         let search = app.searchFields["Search players"]
         search.tap()

@@ -174,7 +174,7 @@ struct PlayersView: View {
     private func nameAndCount(_ player: PlayerSummary) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(player.name)
-            Text("^[\(Int(player.matchCount)) match](inflect: true)")
+            Text(matchesPlayed(player.matchCount))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }

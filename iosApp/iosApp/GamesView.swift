@@ -26,7 +26,7 @@ struct GamesView: View {
                 NavigationLink(value: Route.game(game.id)) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(game.name)
-                        Text("^[\(Int(game.matchCount)) match](inflect: true)")
+                        Text(matchesPlayed(game.matchCount))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
