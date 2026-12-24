@@ -173,6 +173,29 @@ class MatchViewModelTest {
     }
 
     @Test
+    fun midMatchNameConflictsOfferOnlyWhatStillApplies() {
+        repository.addPlayer("Linus")
+        repository.addPlayer("Barbara")
+        repository.setPlayerDeleted(4, deleted = true)
+
+        assertFalse(viewModel.addPlayer("linus"), "A saved player is never added silently")
+        assertEquals(ExistingPlayerOption.ADD, viewModel.nameConflict("linus")?.option)
+        assertEquals(ExistingPlayerOption.ALREADY_PLAYING, viewModel.nameConflict("ADA")?.option)
+        assertFalse(viewModel.useExistingPlayer(assertNotNull(viewModel.nameConflict("Ada"))))
+
+        val barbara = assertNotNull(viewModel.nameConflict("Barbara"))
+        assertEquals(ExistingPlayerOption.RESTORE, barbara.option)
+        assertTrue(viewModel.useExistingPlayer(barbara))
+        assertFalse(repository.data.value.player(4)!!.isDeleted)
+
+        val ada = assertNotNull(viewModel.nameConflict("Ada"))
+        assertFalse(viewModel.renameExistingPlayer(ada, "Linus"), "The new name must be free")
+        assertTrue(viewModel.renameExistingPlayer(ada, "Ada L"))
+        assertTrue(viewModel.addUnderNewName(assertNotNull(viewModel.nameConflict("Linus")), "Linus T"))
+        assertEquals(listOf("Ada L", "Grace", "Barbara", "Ada", "Linus T"), state.players.map { it.name })
+    }
+
+    @Test
     fun addingSomeoneAlreadyPlayingOrABlankNameIsRejected() {
         assertFalse(viewModel.addPlayer("ada"))
         assertFalse(viewModel.addPlayer("  "))

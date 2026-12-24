@@ -8,6 +8,7 @@ struct NewMatchView: View {
     @State private var newPlayerName = ""
     @State private var searchText = ""
     @State private var startFailed = false
+    @State private var conflict: NameConflict?
     @Environment(\.dismiss) private var dismiss
 
     @State private var listScrollView = ScrollViewReference()
@@ -115,6 +116,7 @@ struct NewMatchView: View {
                     .disabled(!state.canStart)
                 }
             }
+            .nameConflictSheet($conflict, resolver: viewModel) { clearNewPlayerName() }
             .alert("Couldn't Start Match", isPresented: $startFailed) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -124,12 +126,18 @@ struct NewMatchView: View {
     }
 
     private func addPlayer() {
-        if viewModel.addPlayer(name: newPlayerName) {
-            newPlayerName = ""
-            refresh()
-            // Tapping Add can make UIKit commit pending input back into the field after this update; clear again once it settles.
-            Task { @MainActor in newPlayerName = "" }
+        if let conflict = viewModel.nameConflict(name: newPlayerName) {
+            self.conflict = conflict
+        } else if viewModel.addPlayer(name: newPlayerName) {
+            clearNewPlayerName()
         }
+    }
+
+    private func clearNewPlayerName() {
+        newPlayerName = ""
+        refresh()
+        // Tapping Add can make UIKit commit pending input back into the field after this update; clear again once it settles.
+        Task { @MainActor in newPlayerName = "" }
     }
 
     /// Keeps the player list still under the user's finger as selected players are added above it.

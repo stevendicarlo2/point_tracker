@@ -121,15 +121,46 @@ final class PlayerArrangementUITests: XCTestCase {
         let nameField = app.textFields["New player"]
         nameField.tap()
         nameField.typeText("Ada\n")
-        XCTAssertTrue(app.staticTexts["That player is already in this match."].exists)
-        XCTAssertTrue(app.keyboards.firstMatch.exists, "A duplicate leaves the field ready to edit")
-        nameField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3))
-        nameField.typeText("Margaret\n")
+        XCTAssertTrue(app.staticTexts["Ada is already in this match."].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["select-existing"].exists)
+        XCTAssertFalse(app.buttons["Add new player as “Ada”"].exists, "Name actions wait for a usable name")
+        replaceConflictName(with: "Margaret")
+        app.buttons["Add new player as “Margaret”"].tap()
 
         XCTAssertTrue(app.staticTexts["header-Margaret"].waitForExistence(timeout: 5))
         XCTAssertEqual(headerOrder(), ["Ada", "Grace", "Margaret"])
         XCTAssertEqual(app.textFields["score-0-2"].value as? String, "")
         XCTAssertEqual(app.textFields["score-0-0"].value as? String, "4")
+    }
+
+    @MainActor
+    func testTypingASavedNameAsksWhetherToUseThatPlayerOrRenameOne() throws {
+        startMatch(typing: ["Ada", "Grace"])
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["New Match"].tap()
+
+        addPlayers(["ada"])
+        let addAda = app.buttons["select-existing"]
+        XCTAssertTrue(addAda.waitForExistence(timeout: 5))
+        app.navigationBars["Name Already Used"].buttons["Cancel"].tap()
+        XCTAssertTrue(addAda.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["New player"].value as? String, "ada", "Canceling keeps what was typed")
+        app.textFields["New player"].typeText("\n")
+        addAda.tap()
+
+        app.textFields["New player"].tap()
+        app.textFields["New player"].typeText("Grace\n")
+        XCTAssertTrue(app.buttons["select-existing"].waitForExistence(timeout: 5))
+        replaceConflictName(with: "Grace H")
+        app.buttons["Rename existing Grace to “Grace H”"].tap()
+        app.buttons["Start"].tap()
+
+        XCTAssertTrue(app.staticTexts["header-Grace"].waitForExistence(timeout: 5))
+        XCTAssertEqual(headerOrder(), ["Ada", "Grace"])
+        app.navigationBars.buttons.firstMatch.tap()
+        app.tabBars.buttons["Players"].tap()
+        XCTAssertTrue(app.buttons["rename-Grace H"].waitForExistence(timeout: 5), "The earlier Grace was renamed")
+        XCTAssertTrue(app.buttons["rename-Grace"].exists)
     }
 
     @MainActor
@@ -253,6 +284,14 @@ final class PlayerArrangementUITests: XCTestCase {
         addPlayers(names)
         app.buttons["Start"].tap()
         XCTAssertTrue(app.textFields["score-0-0"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func replaceConflictName(with name: String) {
+        let field = app.textFields["conflict-new-name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12) + name)
     }
 
     @MainActor

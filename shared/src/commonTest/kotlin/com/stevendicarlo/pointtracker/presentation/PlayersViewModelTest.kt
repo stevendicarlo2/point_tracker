@@ -58,6 +58,25 @@ class PlayersViewModelTest {
     }
 
     @Test
+    fun addingATakenNameCanRestoreADeletedPlayerOrRenameEitherPlayer() {
+        viewModel.delete(playerId = 1)
+
+        val grace = assertNotNull(viewModel.nameConflict("GRACE"))
+        assertEquals(ExistingPlayerOption.ALREADY_LISTED, grace.option)
+        assertFalse(viewModel.useExistingPlayer(grace))
+        assertTrue(viewModel.renameExistingPlayer(grace, "Grace H"))
+
+        val ada = assertNotNull(viewModel.nameConflict("ada"))
+        assertEquals(ExistingPlayerOption.RESTORE, ada.option)
+        assertTrue(ada.existing.isDeleted)
+        assertTrue(viewModel.useExistingPlayer(ada))
+        assertTrue(viewModel.addUnderNewName(assertNotNull(viewModel.nameConflict("Ada")), "Ada L"))
+
+        assertEquals(listOf("Ada", "Grace H", "Ada L", "GRACE"), viewModel.currentState.players.map { it.name })
+        assertEquals(emptyList(), viewModel.currentState.deletedPlayers)
+    }
+
+    @Test
     fun searchNarrowsBothListsByAnyPartOfTheName() {
         viewModel.add("Margaret")
         viewModel.delete(playerId = 2)

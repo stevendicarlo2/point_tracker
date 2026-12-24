@@ -18,6 +18,7 @@ struct PlayersView: View {
     @State private var editMode: EditMode = .inactive
     @State private var playerToDelete: PlayerSummary?
     @State private var deleteFailed = false
+    @State private var conflict: NameConflict?
 
     init(repository: TrackerRepository) {
         let viewModel = PlayersViewModel(repository: repository)
@@ -79,11 +80,20 @@ struct PlayersView: View {
             TextField("Name", text: $addedName)
                 .textInputAutocapitalization(.words)
             Button("Add") {
-                if !viewModel.add(name: addedName) { nameFailure = "Couldn't Add Player" }
+                if let conflict = viewModel.nameConflict(name: addedName) {
+                    // A sheet requested while the alert is still animating away never appears.
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(400))
+                        self.conflict = conflict
+                    }
+                } else if !viewModel.add(name: addedName) {
+                    nameFailure = "Couldn't Add Player"
+                }
             }
             .keyboardShortcut(.defaultAction)
             Button("Cancel", role: .cancel) {}
         }
+        .nameConflictSheet($conflict, resolver: viewModel)
         .alert("Rename Player", isPresented: isRenaming) {
             TextField("Name", text: $newName)
             Button("Save") {

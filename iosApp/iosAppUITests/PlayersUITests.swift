@@ -23,7 +23,7 @@ final class PlayersUITests: XCTestCase {
         XCTAssertFalse(app.tabBars.buttons["Players"].isHittable, "No tab bar over the score grid")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.tabBars.buttons["Players"].isHittable, "The tab bar is back when the match list appears")
-        startMatch(with: ["Ada", "Linus"])
+        startMatch(with: ["Ada", "Linus"], existing: ["Linus"])
         let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
         let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
         edge.press(forDuration: 0.05, thenDragTo: right)
@@ -68,8 +68,19 @@ final class PlayersUITests: XCTestCase {
         app.buttons["Cancel"].tap()
 
         app.tabBars.buttons["Players"].tap()
-        app.buttons["restore-Linus"].tap()
+        app.navigationBars.buttons["Add Player"].tap()
+        app.alerts.textFields.firstMatch.typeText("grace h")
+        app.alerts.buttons["Add"].tap()
+        XCTAssertTrue(app.staticTexts["Grace H is already a player."].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["select-existing"].exists)
+        app.navigationBars["Name Already Used"].buttons["Cancel"].tap()
+
+        app.navigationBars.buttons["Add Player"].tap()
+        app.alerts.textFields.firstMatch.typeText("Linus")
+        app.alerts.buttons["Add"].tap()
+        app.buttons["restore-existing"].tap()
         XCTAssertTrue(app.buttons["rename-Linus"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Deleted Players (1)"].exists)
     }
 
     @MainActor
@@ -233,12 +244,17 @@ final class PlayersUITests: XCTestCase {
     }
 
     @MainActor
-    private func startMatch(with names: [String]) {
+    /// Types each name, choosing the saved player for any name in `existing`.
+    private func startMatch(with names: [String], existing: Set<String> = []) {
         app.buttons["New Match"].tap()
         let nameField = app.textFields["New player"]
-        nameField.tap()
         for name in names {
+            nameField.tap()
             nameField.typeText(name + "\n")
+            if existing.contains(name) {
+                app.buttons["select-existing"].tap()
+                XCTAssertTrue(app.buttons["select-existing"].waitForNonExistence(timeout: 5))
+            }
         }
         app.buttons["Start"].tap()
         XCTAssertTrue(app.textFields["score-0-0"].waitForExistence(timeout: 5))

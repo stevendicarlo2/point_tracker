@@ -21,7 +21,7 @@ data class PlayerSummary(
 )
 
 /** Players screen: every player, their name, and their color. */
-class PlayersViewModel(private val repository: TrackerRepository) {
+class PlayersViewModel(private val repository: TrackerRepository) : NameConflictResolver {
 
     val state: Flow<PlayersState> = repository.data.map(::toState)
 
@@ -39,6 +39,26 @@ class PlayersViewModel(private val repository: TrackerRepository) {
 
     /** Adds a player who hasn't played yet. Returns false for a blank name or one another player already uses. */
     fun add(name: String): Boolean = repository.addPlayer(name) != null
+
+    /** Every saved player is already listed here, so only a deleted one can be used (by restoring them). */
+    override fun nameConflict(name: String): NameConflict? =
+        repository.data.value.nameConflict(name, playing = emptyList(), canAddActive = false)
+
+    override fun problemWithNewName(name: String): NameProblem? = repository.data.value.newNameProblem(name)
+
+    override fun useExistingPlayer(conflict: NameConflict): Boolean {
+        if (conflict.option != ExistingPlayerOption.RESTORE) return false
+        if (!repository.data.value.isCurrent(conflict, emptyList(), canAddActive = false)) return false
+        return repository.setPlayerDeleted(conflict.existing.id, deleted = false)
+    }
+
+    override fun addUnderNewName(conflict: NameConflict, newName: String): Boolean = add(newName)
+
+    override fun renameExistingPlayer(conflict: NameConflict, newName: String): Boolean {
+        if (!repository.data.value.isCurrent(conflict, emptyList(), canAddActive = false)) return false
+        if (problemWithNewName(newName) != null || !rename(conflict.existing.id, newName)) return false
+        return add(conflict.typedName)
+    }
 
     /** Gives a player a color of their choosing, used everywhere they appear. */
     fun setColor(playerId: Long, color: PlayerColor) {

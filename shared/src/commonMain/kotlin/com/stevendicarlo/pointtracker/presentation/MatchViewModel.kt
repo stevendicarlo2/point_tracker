@@ -51,7 +51,7 @@ data class TotalCell(val points: Int, val isLeader: Boolean)
 
 data class CellPosition(val round: Int, val column: Int)
 
-class MatchViewModel(private val repository: TrackerRepository, private val matchId: Long) {
+class MatchViewModel(private val repository: TrackerRepository, private val matchId: Long) : NameConflictResolver {
 
     val state: Flow<MatchState?> = repository.data.map(::toState)
 
@@ -95,10 +95,35 @@ class MatchViewModel(private val repository: TrackerRepository, private val matc
         repository.addPlayerToMatch(matchId, PlayerChoice.Existing(playerId)) != null
 
     /**
-     * Adds a player by name as a new last column, reusing a previous player with the same name. Returns false when the
-     * name is blank or that player is already playing.
+     * Adds a new player by name as a new last column. Returns false when the name is blank or a saved player has it
+     * (see [nameConflict]).
      */
-    fun addPlayer(name: String): Boolean = repository.addPlayerToMatch(matchId, PlayerChoice.New(name)) != null
+    fun addPlayer(name: String): Boolean {
+        if (repository.data.value.newNameProblem(name) != null) return false
+        return repository.addPlayerToMatch(matchId, PlayerChoice.New(name)) != null
+    }
+
+    override fun nameConflict(name: String): NameConflict? =
+        repository.data.value.nameConflict(name, playing(), canAddActive = true)
+
+    override fun problemWithNewName(name: String): NameProblem? = repository.data.value.newNameProblem(name)
+
+    /** Adds the existing player as a new last column, restoring them if they were deleted. */
+    override fun useExistingPlayer(conflict: NameConflict): Boolean {
+        if (conflict.option !in setOf(ExistingPlayerOption.ADD, ExistingPlayerOption.RESTORE)) return false
+        if (!repository.data.value.isCurrent(conflict, playing(), canAddActive = true)) return false
+        return addExistingPlayer(conflict.existing.id)
+    }
+
+    override fun addUnderNewName(conflict: NameConflict, newName: String): Boolean = addPlayer(newName)
+
+    override fun renameExistingPlayer(conflict: NameConflict, newName: String): Boolean {
+        if (!repository.data.value.isCurrent(conflict, playing(), canAddActive = true)) return false
+        if (problemWithNewName(newName) != null || !repository.renamePlayer(conflict.existing.id, newName)) return false
+        return addPlayer(conflict.typedName)
+    }
+
+    private fun playing(): List<Long> = currentMatch()?.playerIds.orEmpty()
 
     /**
      * Removes a player's column and all their scores from this match. Their profile and other matches are kept.

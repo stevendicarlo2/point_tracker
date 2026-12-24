@@ -4,13 +4,11 @@ import SwiftUI
 /// Adds one player to a match in progress: pick a previous player or type a new name.
 struct AddPlayerSheet: View {
     let state: MatchState
-    /// Each returns false when the player could not be added.
-    let onAddExisting: (Int64) -> Bool
-    let onAddNew: (String) -> Bool
+    let viewModel: MatchViewModel
 
     @State private var name = ""
     @State private var searchText = ""
-    @State private var isAlreadyPlaying = false
+    @State private var conflict: NameConflict?
     @State private var addFailed = false
     @Environment(\.dismiss) private var dismiss
 
@@ -25,12 +23,7 @@ struct AddPlayerSheet: View {
                         }
                     }
                 } footer: {
-                    if isAlreadyPlaying {
-                        Text("That player is already in this match.")
-                            .foregroundStyle(.red)
-                    } else {
-                        Text("New players start with no score in earlier rounds.")
-                    }
+                    Text("New players start with no score in earlier rounds.")
                 }
 
                 if !state.addablePlayers.isEmpty {
@@ -53,7 +46,7 @@ struct AddPlayerSheet: View {
                     Button("Cancel") { dismiss() }
                 }
             }
-            .onChange(of: name) { isAlreadyPlaying = false }
+            .nameConflictSheet($conflict, resolver: viewModel, thenDismissing: dismiss)
             .alert("Couldn't Add Player", isPresented: $addFailed) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -64,7 +57,7 @@ struct AddPlayerSheet: View {
     }
 
     private func addExisting(_ player: MatchPlayer) {
-        if onAddExisting(player.id) {
+        if viewModel.addExistingPlayer(playerId: player.id) {
             dismiss()
         } else {
             addFailed = true
@@ -72,10 +65,12 @@ struct AddPlayerSheet: View {
     }
 
     private func addNew() {
-        if onAddNew(name) {
+        if let conflict = viewModel.nameConflict(name: name) {
+            self.conflict = conflict
+        } else if viewModel.addPlayer(name: name) {
             dismiss()
         } else if !name.trimmingCharacters(in: .whitespaces).isEmpty {
-            isAlreadyPlaying = true
+            addFailed = true
         }
     }
 }

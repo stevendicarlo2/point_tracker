@@ -140,11 +140,7 @@ struct MatchView: View {
             Text("Start a new match with the same players? This match and its scores will stay in your history.")
         }
         .sheet(isPresented: $isAddingPlayer) {
-            AddPlayerSheet(
-                state: state,
-                onAddExisting: { viewModel.addExistingPlayer(playerId: $0) },
-                onAddNew: { viewModel.addPlayer(name: $0) }
-            )
+            AddPlayerSheet(state: state, viewModel: viewModel)
         }
         .alert("Remove Player?", isPresented: isConfirmingRemoval, presenting: playerToRemove) { player in
             Button("Remove", role: .destructive) { removePlayer(player) }

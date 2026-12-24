@@ -13,9 +13,9 @@ import kotlinx.coroutines.flow.update
 
 /**
  * [selectedPlayers] is in column order. [options] lists everyone who can be picked: previous players who aren't deleted
- * plus names typed during this setup, those who have played the most matches first, then alphabetically. Typing a
- * deleted player's name picks that player (starting the match restores them) and lists them like a typed name. Typed
- * names stay listed after being unchecked so they can be checked again.
+ * plus names typed during this setup, those who have played the most matches first, then alphabetically. A deleted
+ * player picked by restoring them from a [NameConflict] is listed like a typed name, and starting the match restores
+ * them. Typed names stay listed after being unchecked so they can be checked again.
  */
 data class NewMatchState(
     val selectedPlayers: List<SelectedPlayer>,
@@ -33,9 +33,10 @@ private data class TypedName(val name: String, val colorIndex: Int, val customCo
 
 /**
  * Sets up a new match. Selection is local until [start]; new players are only saved once the match starts,
- * so a cancelled setup leaves no trace.
+ * so a cancelled setup leaves no trace. Renaming an existing player to resolve a [NameConflict] is the exception: it
+ * applies right away, like changing their color.
  */
-class NewMatchViewModel(private val repository: TrackerRepository, private val gameId: Long) {
+class NewMatchViewModel(private val repository: TrackerRepository, private val gameId: Long) : NameConflictResolver {
 
     private val selectedKeys = MutableStateFlow<List<String>>(emptyList())
     private val typedNames = MutableStateFlow<List<TypedName>>(emptyList())
@@ -60,26 +61,70 @@ class NewMatchViewModel(private val repository: TrackerRepository, private val g
     }
 
     /**
-     * Adds a player by name, reusing a previous player with the same name. A new name gets the color used least among
-     * saved players and the names already typed. Returns false when the name is blank.
+     * Adds a new player by name, with the color used least among saved players and the names already typed. Typing a
+     * name already typed in this setup selects it again. Returns false for a blank name, or one a saved player has
+     * (see [nameConflict]).
      */
     fun addPlayer(name: String): Boolean {
         val normalized = normalizeName(name) ?: return false
         val data = repository.data.value
-        val existing = data.playerNamed(normalized)
-        if (existing == null || existing.isDeleted) {
-            typedNames.update { names ->
-                if (names.any { it.name.equals(normalized, ignoreCase = true) }) {
-                    names
-                } else {
-                    val used = data.players.map { it.colorIndex } + names.map { it.colorIndex }
-                    names + TypedName(normalized, leastUsedColorAmong(used))
-                }
+        if (data.playerNamed(normalized) != null) return false
+        typedNames.update { names ->
+            if (names.any { it.name.equals(normalized, ignoreCase = true) }) {
+                names
+            } else {
+                val used = data.players.map { it.colorIndex } + names.map { it.colorIndex }
+                names + TypedName(normalized, leastUsedColorAmong(used))
             }
         }
-        val key = existing?.let { PlayerChoice.Existing(it.id).key } ?: PlayerChoice.New(normalized).key
-        selectedKeys.update { current -> if (key in current) current else current + key }
+        select(PlayerChoice.New(normalized).key)
         return true
+    }
+
+    override fun nameConflict(name: String): NameConflict? =
+        repository.data.value.nameConflict(name, selectedPlayerIds(), canAddActive = true)
+
+    override fun problemWithNewName(name: String): NameProblem? =
+        repository.data.value.newNameProblem(name, typedNames.value.map { it.name })
+
+    /** Selects the existing player. A deleted player is listed like a typed name and restored when the match starts. */
+    override fun useExistingPlayer(conflict: NameConflict): Boolean {
+        val data = repository.data.value
+        if (conflict.option !in setOf(ExistingPlayerOption.ADD, ExistingPlayerOption.RESTORE)) return false
+        if (!data.isCurrent(conflict, selectedPlayerIds(), canAddActive = true)) return false
+        if (conflict.option == ExistingPlayerOption.RESTORE) {
+            typedNames.update { names ->
+                // The entry resolves to the saved player, so its color index is never used.
+                if (names.any { it.name.equals(conflict.existing.name, ignoreCase = true) }) names
+                else names + TypedName(conflict.existing.name, colorIndex = 0)
+            }
+        }
+        select(PlayerChoice.Existing(conflict.existing.id).key)
+        return true
+    }
+
+    override fun addUnderNewName(conflict: NameConflict, newName: String): Boolean =
+        problemWithNewName(newName) == null && addPlayer(newName)
+
+    override fun renameExistingPlayer(conflict: NameConflict, newName: String): Boolean {
+        val data = repository.data.value
+        if (!data.isCurrent(conflict, selectedPlayerIds(), canAddActive = true) || problemWithNewName(newName) != null) return false
+        if (!repository.renamePlayer(conflict.existing.id, newName)) return false
+        // A deleted player listed by typing their name keeps their place under the new one.
+        val renamed = normalizeName(newName)!!
+        typedNames.update { names ->
+            names.map { if (it.name.equals(conflict.existing.name, ignoreCase = true)) it.copy(name = renamed) else it }
+        }
+        return addPlayer(conflict.typedName)
+    }
+
+    private fun select(key: String) {
+        selectedKeys.update { current -> if (key in current) current else current + key }
+    }
+
+    private fun selectedPlayerIds(): List<Long> {
+        val choices = optionChoices(repository.data.value, typedNames.value).associateBy { it.key }
+        return selectedKeys.value.mapNotNull { (choices[it] as? PlayerChoice.Existing)?.playerId }
     }
 
     /**
